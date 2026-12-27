@@ -1,0 +1,119 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    // Publicar, comentar y dar soles exige haber confirmado el correo (Google ya lo trae confirmado).
+    function trusted() { return signed() && request.auth.token.email_verified == true; }
+    function me() { return request.auth.uid; }
+    function admin() { return signed() && exists(/databases/$(database)/documents/admins/$(me())); }
+    function myName() { return getAfter(/databases/$(database)/documents/users/$(me())).data.name; }
+    function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // De día: de 7:00 a 19:00 en Ciudad de México (UTC-6 todo el año), o sea de 13:00 a 1:00 UTC.
+    function daytime() { return request.time.hours() >= 13 || request.time.hours() < 1; }
+
+    // Se crean a mano desde la consola de Firebase.
+    match /admins/{uid} { allow get: if signed() && uid == me(); }
+
+    // Cada nombre pertenece a una sola persona.
+    match /names/{key} {
+      allow get: if true;
+      allow create: if signed() && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == me()
+        && getAfter(/databases/$(database)/documents/users/$(me())).data.key == key;
+      allow delete: if signed() && resource.data.uid == me()
+        && (!existsAfter(/databases/$(database)/documents/users/$(me()))
+          || getAfter(/databases/$(database)/documents/users/$(me())).data.key != key);
+    }
+
+    match /users/{uid} {
+      // lower() puede no cambiar las letras con acento, así que se hacen aparte.
+      function lowered(v) {
+        return v.lower().replace('Á', 'á').replace('É', 'é').replace('Í', 'í').replace('Ó', 'ó').replace('Ú', 'ú').replace('Ü', 'ü').replace('Ñ', 'ñ').replace(' ', '_');
+      }
+      function validUser(d) {
+        return d.keys().hasOnly(['name', 'key', 'private']) && d.private is bool
+          && text(d.name, 2, 40) && d.name.matches('^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ][A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ ._-]*$')
+          && d.key == lowered(d.name)
+          && getAfter(/databases/$(database)/documents/names/$(d.key)).data.uid == uid;
+      }
+      allow get: if true;
+      allow create, update: if signed() && uid == me() && validUser(request.resource.data);
+      allow delete: if signed() && uid == me();
+
+      match /drafts/{id} {
+        allow read, delete: if signed() && uid == me();
+        allow create, update: if signed() && uid == me() && request.resource.data.keys().hasOnly(['title', 'syn', 'body', 'tag', 'when', 'at', 'story', 'pubEdit']);
+      }
+      match /saved/{story} {
+        allow read: if (signed() && uid == me()) || get(/databases/$(database)/documents/users/$(uid)).data.private == false;
+        allow create, update: if signed() && uid == me() && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at is number;
+        allow delete: if signed() && uid == me();
+      }
+    }
+
+    match /stories/{id} {
+      function validStory(d) {
+        return d.keys().hasOnly(['uid', 'name', 'title', 'syn', 'tag', 'when', 'words', 'at', 'suns', 'moons'])
+          && text(d.title, 1, 200) && text(d.syn, 1, 400) && d.when in ['dia', 'noche']
+          && d.words is int && d.words > 0
+          && ((d.tag == 'Corto' && d.words <= 3000) || (d.tag == 'Largo' && d.words <= 7000))
+          && d.name == myName();
+      }
+      function n(v) { return v ? 1 : 0; }
+      function before() { return /databases/$(database)/documents/stories/$(id)/likes/$(me()); }
+      function old(k) { return exists(before()) ? n(get(before()).data[k]) : 0; }
+      // El contador solo puede moverse a la vez que el sol o la luna de esa persona.
+      function counted() {
+        return getAfter(/databases/$(database)/documents/stories/$(id)).data.suns - get(/databases/$(database)/documents/stories/$(id)).data.suns == n(getAfter(before()).data.sol) - old('sol')
+          && getAfter(/databases/$(database)/documents/stories/$(id)).data.moons - get(/databases/$(database)/documents/stories/$(id)).data.moons == n(getAfter(before()).data.luna) - old('luna');
+      }
+      allow read: if true;
+      allow create: if trusted() && request.resource.data.uid == me() && request.resource.data.at == request.time
+        && request.resource.data.suns == 0 && request.resource.data.moons == 0 && validStory(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/texts/$(id));
+      allow update: if trusted() && (
+        (resource.data.uid == me() && !changed().hasAny(['uid', 'at', 'suns', 'moons']) && validStory(request.resource.data))
+        || (resource.data.uid != me() && changed().hasOnly(['suns', 'moons']) && counted()));
+      allow delete: if (signed() && resource.data.uid == me()) || admin();
+
+      match /likes/{uid} {
+        allow get: if signed() && uid == me();
+        allow create, update: if trusted() && uid == me()
+          && request.resource.data.keys().hasOnly(['sol', 'luna']) && request.resource.data.sol is bool && request.resource.data.luna is bool
+          && get(/databases/$(database)/documents/stories/$(id)).data.uid != me() && counted();
+      }
+    }
+
+    // El texto va aparte para que la lista no lo descargue.
+    match /texts/{id} {
+      // Fuera de su horario solo lo abren su autor y quien modera.
+      allow get: if (get(/databases/$(database)/documents/stories/$(id)).data.when == 'dia') == daytime()
+        || (signed() && resource.data.uid == me()) || admin();
+      allow create, update: if trusted() && request.resource.data.keys().hasOnly(['uid', 'body'])
+        && request.resource.data.uid == me() && text(request.resource.data.body, 1, 100000)
+        && getAfter(/databases/$(database)/documents/stories/$(id)).data.uid == me();
+      allow delete: if (signed() && resource.data.uid == me()) || admin();
+    }
+
+    match /comments/{id} {
+      allow read: if true;
+      allow create: if trusted() && request.resource.data.keys().hasOnly(['on', 'uid', 'name', 'text', 'at'])
+        && request.resource.data.uid == me() && request.resource.data.at == request.time
+        && text(request.resource.data.text, 1, 1000) && request.resource.data.name == myName()
+        && exists(/databases/$(database)/documents/stories/$(request.resource.data.on));
+      allow update: if signed() && resource.data.uid == me() && changed().hasOnly(['name']) && request.resource.data.name == myName();
+      // El autor del relato no puede borrar comentarios ajenos. Los de un relato ya retirado sí se limpian.
+      allow delete: if signed() && (resource.data.uid == me()
+        || !exists(/databases/$(database)/documents/stories/$(resource.data.on))) || admin();
+    }
+
+    match /reports/{id} {
+      allow read, delete: if admin();
+      allow create: if signed() && request.resource.data.keys().hasOnly(['story', 'comment', 'uid', 'why', 'at'])
+        && request.resource.data.uid == me() && request.resource.data.at == request.time
+        && text(request.resource.data.why, 1, 500) && text(request.resource.data.story, 1, 80) && text(request.resource.data.comment, 0, 80);
+    }
+  }
+}
