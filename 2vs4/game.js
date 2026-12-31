@@ -407,7 +407,7 @@ MAPS.gaza = addMap({ name: 'Gaza', sun: 40, orbit: [27, 15, 31], shot: [17, 21, 
   }
   mesh(merge(veg), painted, 0, 0, 0);
 
-  MAPS.carretera = addMap({ name: 'México', sun: 62, orbit: [21, 13, 48], shot: [7.5, 6.2, 53, -1, 1.5, 18],
+  MAPS.carretera = addMap({ name: 'México', street: true, sun: 62, orbit: [21, 13, 48], shot: [7.5, 6.2, 53, -1, 1.5, 18],
     ground: x => Math.abs(x) < SH ? 'stone' : 'grass', lanes: [-13.4, -8, 8, 13.4], mid: x => x, push: s => V(rnd(-12, 12), 0, -s * 51), roam: () => V(pick([-13.4, -7.6, 0, 7.6, 13.4]), 0, rnd(-51, 51)) });
 }
 
@@ -563,13 +563,22 @@ const scarfMat = new THREE.MeshLambertMaterial({ map: scarfTex });
 function rose(r) { // emblema del juego: rosa de los vientos de cuatro puntas
   const q = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .3 : r; q[i ? 'lineTo' : 'moveTo'](Math.sin(a) * d, Math.cos(a) * d); } return new THREE.ShapeGeometry(q);
 }
-function soldier(team) {
-  const g = new THREE.Group(), ally = !team, skin = flat(SKIN[team]);
-  const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
+// Cuadros propios en beige, negro, crema y rojo para la ropa de los enemigos de México
+const plaidMat = new THREE.MeshLambertMaterial({ map: tex(256, (g, s) => {
+  g.fillStyle = '#c9a26a'; g.fillRect(0, 0, s, s);
+  for (const flip of [0, 1]) { g.save(); if (flip) { g.translate(s, 0); g.rotate(Math.PI / 2); }
+    for (const [x, w, c] of [[18, 40, 'rgba(38,34,30,.62)'], [62, 26, 'rgba(246,238,220,.75)'], [92, 40, 'rgba(38,34,30,.62)'], [186, 13, 'rgba(196,38,34,.8)'], [226, 7, 'rgba(246,238,220,.6)']]) { g.fillStyle = c; g.fillRect(x, 0, w, s); } g.restore(); }
+  g.fillStyle = 'rgba(0,0,0,.06)'; for (let i = 0; i < s; i += 4) g.fillRect(0, i, s, 1.5);
+}) });
+const uvs = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
+function soldier(team, civil = false) { // civil: enemigos vestidos de calle
+  const g = new THREE.Group(), ally = !team, street = !ally && civil, skin = flat(SKIN[team]), plaid = [];
+  const check = (geo, x, y, z, p) => { let q = plaid.find(o => o.parent === p); if (!q) { q = new THREE.Group(); p.add(q); plaid.push(q); } return mesh(geo, M.white, x, y, z, q); };
+  const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : street ? 0x2a4670 : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
   const box = (m, w, h, d, x, y, z, p) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, p);
   const tube = (m, a, b, h, y, p, sz = .75) => { const q = mesh(new THREE.CylinderGeometry(a, b, h, 14), m, 0, y, 0, p); q.scale.z = sz; return q; };
   const up = new THREE.Group(); up.position.y = .82; g.add(up);
-  tube(cloth, .2, .27, .62, .28, up);
+  if (!street) tube(cloth, .2, .27, .62, .28, up);
   const head = new THREE.Group(); head.position.y = .76; up.add(head);
   const scarfH = new THREE.Group(), scarfB = new THREE.Group();
   const eyes = () => { for (const s of [-1, 1]) { box(white, .038, .018, .01, s * .05, .03, -.166, head); box(M.dark, .016, .02, .012, s * .05, .03, -.168, head); box(M.dark, .05, .01, .012, s * .05, .056, -.166, head); } };
@@ -588,6 +597,22 @@ function soldier(team) {
     for (const x of [.08, .13]) { const t = box(M.white, .035, .15, .02, x, 0, .19, scarfH); t.rotation.x = -.25; }
     const cowl = mesh(new THREE.TorusGeometry(.15, .065, 8, 18), M.white, 0, .57, -.01, scarfB); cowl.rotation.x = 1.5;
     const drape = mesh(new THREE.ConeGeometry(.2, .3, 4, 1), M.white, 0, .41, -.12, scarfB); drape.rotation.set(Math.PI, 0, 0); drape.scale.z = .5;
+  } else if (street) {
+    // Camisa a cuadros con cuello y botones, cinturón, y medalla de cuero lisa con cordón verde
+    const navy = flat(0x1f2a4a), tan = flat(0xa9683a), gold = flat(0xd9b45a), cord = flat(0x12805c), hair = flat(0x1d1512), cream = flat(0xe9dcc0);
+    check(uvs(new THREE.CylinderGeometry(.2, .255, .6, 14), 3, 1.25), 0, .3, 0, up).scale.z = .75;
+    tube(tan, .262, .262, .085, .0, up); tube(navy, .266, .266, .05, .0, up); box(gold, .085, .075, .02, 0, 0, -.203, up); box(tan, .05, .042, .024, 0, 0, -.204, up);
+    box(flat(0xb98f58), .035, .5, .012, 0, .31, -.176, up).rotation.x = -.07; for (let i = 0; i < 5; i++) box(cream, .014, .014, .012, 0, .12 + i * .095, -.193 + i * .0068, up);
+    for (const s of [-1, 1]) { const c = check(uvs(new THREE.BoxGeometry(.12, .075, .03), .5, .3), s * .062, .575, -.115, up); c.rotation.set(-.35, s * .35, s * .45); }
+    for (const s of [-1, 1]) { const a = V(s * .085, .56, -.13), b = V(s * .012, .345, -.2), q = mesh(new THREE.CylinderGeometry(.009, .009, a.distanceTo(b), 6), cord, 0, 0, 0, up); q.position.copy(a).add(b).multiplyScalar(.5); q.quaternion.setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize()); }
+    const med = (m, r, z) => { const q = mesh(new THREE.CylinderGeometry(r, r, .014, 16), m, 0, .3, z, up); q.rotation.x = Math.PI / 2; q.scale.z = 1.2; }; med(M.dark, .05, -.2); med(cord, .031, -.205);
+    // Cabeza: pelo corto con flequillo recto bajo la gorra
+    mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); box(skin, .03, .04, .03, 0, -.005, -.17, head); box(flat(0x9c5a48), .055, .012, .01, 0, -.075, -.152, head);
+    for (const s of [-1, 1]) { box(skin, .025, .055, .04, s * .15, .0, 0, head); box(hair, .03, .02, .012, s * .05, .058, -.163, head); }
+    mesh(new THREE.SphereGeometry(.16, 16, 10, 0, 6.3, 0, 1.75), hair, 0, .012, .018, head); box(hair, .24, .035, .05, 0, .088, -.125, head);
+    check(uvs(new THREE.SphereGeometry(.176, 18, 8, 0, 6.3, 0, 1.52), 3, .8), 0, .075, .005, head); mesh(new THREE.SphereGeometry(.016, 8, 6), cream, 0, .252, .005, head);
+    const visor = check(uvs(new THREE.CylinderGeometry(.135, .135, .016, 16, 1, false, Math.PI / 2, Math.PI), 1, .3), 0, .09, -.15, head); visor.scale.z = 1.15; visor.rotation.x = -.16;
+    tube(skin, .08, .09, .12, -.17, head, 1);
   } else {
     // Uniforme militar: chaleco con franjas azules y blancas, bolsillos, casco
     tube(gear, .245, .29, .42, .27, up); tube(pants, .28, .28, .05, .0, up);
@@ -605,6 +630,16 @@ function soldier(team) {
   }
   const arms = new THREE.Group(); arms.position.set(0, .45, 0); up.add(arms);
   const limb = (x, tx, ty, tz) => {
+    if (street) { // manga arremangada; el brazo izquierdo va tatuado, con los huesos de la mano
+      const a = V(x, 0, 0), b = V(tx, ty, tz), k = a.clone().lerp(b, .55), up1 = V(0, 1, 0), dir = b.clone().sub(a).normalize(), ink = flat(0x2b2626), bone = flat(0xd8bd9c), inked = x < 0;
+      const part = (o, p, q) => { o.position.copy(p).add(q).multiplyScalar(.5); o.quaternion.setFromUnitVectors(up1, dir); return o; }, L = a.distanceTo(b);
+      part(check(uvs(new THREE.CapsuleGeometry(.068, L * .5, 4, 10), 1.2, 1), 0, 0, 0, arms), a, k); part(check(uvs(new THREE.CylinderGeometry(.074, .074, .05, 12), 1.2, .15), 0, 0, 0, arms), k, k);
+      part(mesh(new THREE.CylinderGeometry(.045, .056, L * .46, 10), skin, 0, 0, 0, arms), k, b);
+      if (inked) for (let i = 0; i < 5; i++) { const c = k.clone().lerp(b, .22 + i * .17), o = mesh(new THREE.CylinderGeometry(.0535, .0545, .03, 10), i % 2 ? flat(0x5a4a42) : ink, 0, 0, 0, arms); part(o, c, c); }
+      mesh(new THREE.SphereGeometry(.058, 8, 6), inked ? ink : skin, tx, ty, tz - .02, arms);
+      if (inked) for (let i = 0; i < 4; i++) { box(bone, .011, .012, .07, tx - .03 + i * .02, ty + .052 - Math.abs(i - 1.5) * .006, tz - .025, arms); box(bone, .012, .045, .012, tx - .056, ty + .02 - i * .001, tz - .055 + i * .022, arms); }
+      return;
+    }
     const a = V(x, 0, 0), b = V(tx, ty, tz), m = mesh(new THREE.CapsuleGeometry(.065, a.distanceTo(b), 4, 8), cloth, 0, 0, 0, arms);
     m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
     if (!ally) [blue, white, blue].forEach((c, i) => { const q = mesh(new THREE.CylinderGeometry(.071, .071, .035, 12), c, 0, 0, 0, arms); q.position.copy(a).lerp(b, .3 + i * .035 / a.distanceTo(b)); q.quaternion.copy(m.quaternion); });
@@ -614,11 +649,16 @@ function soldier(team) {
   const legs = [-1, 1].map(s => {
     const l = new THREE.Group(); l.position.set(s * .11, .84, 0); g.add(l); mesh(new THREE.CapsuleGeometry(.09, .52, 4, 8), pants, 0, -.36, 0, l);
     if (ally) { box(white, .13, .1, .25, 0, -.765, -.045, l); box(white, .12, .07, .14, 0, -.7, .01, l); box(flat(0xc4c4cc), .145, .03, .29, 0, -.825, -.05, l); box(flat(0xc4c4cc), .07, .012, .1, 0, -.712, -.09, l); } // tenis
-    else { box(M.dark, .15, .14, .27, 0, -.77, -.045, l); box(M.dark, .14, .16, .15, 0, -.66, .01, l); box(gear, .13, .1, .04, 0, -.4, -.09, l); } // botas y rodillera
+    else if (street) { // mezclilla rota y tenis negros
+      const thread = flat(0xd3deea), bare = flat(0x8fa6c4), blk = flat(0x131316), sole = flat(0x2c2c33);
+      for (let i = 0; i < 5; i++) { const w = .1 - (i % 2) * .025, y = -.16 - i * .085 - (s > 0 ? .03 : 0); box(bare, w, .034, .02, s * .008, y, -.083, l); box(thread, w * .85, .009, .024, s * .008, y + .008, -.083, l); box(thread, w * .7, .007, .024, s * .008, y - .009, -.083, l); }
+      box(blk, .13, .1, .26, 0, -.755, -.045, l); box(blk, .115, .08, .13, 0, -.69, .015, l); box(sole, .14, .035, .3, 0, -.82, -.05, l); box(flat(0x4a4a55), .142, .045, .1, 0, -.8, .055, l); box(sole, .05, .012, .1, 0, -.702, -.09, l);
+    } else { box(M.dark, .15, .14, .27, 0, -.77, -.045, l); box(M.dark, .14, .16, .15, 0, -.66, .01, l); box(gear, .13, .1, .04, 0, -.4, -.09, l); } // botas y rodillera
     return l;
   });
   if (ally) { bake(scarfH, [], scarfMat); bake(scarfB, [], scarfMat); }
-  bake(head, [scarfH]); bake(arms); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB]);
+  for (const q of plaid) bake(q, [], plaidMat);
+  bake(head, [scarfH, ...plaid]); bake(arms, plaid); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB, ...plaid]);
   const gun = new THREE.Mesh(botGun('ak'), painted); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
   const shade = new THREE.Mesh(shadeGeo, shadeMat); scene.add(shade);
   scene.add(g); return { g, up, head, arms, legs, gun, shade };
@@ -765,7 +805,7 @@ const input = { x: 0, z: 0, jump: false, crouch: false, fire: false, aim: false,
 const keys = {};
 const NAMES = [['Nilo'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
 function newEnt(team, name, bot) {
-  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, body: soldier(team), ai: {} };
+  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, body: soldier(team, cur.street), ai: {} };
 }
 function newMatch() {
   if (ents.length) for (const e of ents) e.kills = e.deaths = 0; // se reutilizan los personajes
