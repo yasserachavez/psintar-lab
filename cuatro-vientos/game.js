@@ -297,23 +297,74 @@ function gunModel(id) {
 const gunGeo = {}, botGun = id => gunGeo[id] ||= bake(gunModel(id)).geometry;
 // Sombra redonda bajo cada personaje: evita recalcular todo el mapa de sombras en cada fotograma
 const shadeGeo = new THREE.CircleGeometry(.46, 20).rotateX(-Math.PI / 2), shadeMat = new THREE.MeshBasicMaterial({ color: 0x0c0c14, transparent: true, opacity: .38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-const COATS = [0x1f9a95, 0xe14a2b], PACKS = [0xf2e8df, 0x3a2b52];
+const SKIN = [0xb67f5c, 0xc99470], HOODIE = 0x34343c;
+// Palestina negra: rejilla de rombos y franjas en gris claro
+const scarfTex = tex(256, (g, s) => {
+  g.fillStyle = '#17171b'; g.fillRect(0, 0, s, s); g.strokeStyle = '#8f8f98'; g.lineWidth = 5;
+  for (let i = -8; i < 16; i++) { g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32 + 176, 176); g.moveTo(i * 32, 0); g.lineTo(i * 32 - 176, 176); g.stroke(); }
+  g.fillStyle = '#17171b'; g.fillRect(0, 176, s, 80); g.fillStyle = '#c9c9d0'; g.fillRect(0, 186, s, 6); g.fillRect(0, 238, s, 6);
+  for (let i = 0; i < 16; i++) g.fillRect(i * 16, 206 + (i % 2) * 10, 10, 8);
+});
+const scarfMat = new THREE.MeshLambertMaterial({ map: scarfTex });
+function rose(r) { // emblema del juego: rosa de los vientos de cuatro puntas
+  const q = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .3 : r; q[i ? 'lineTo' : 'moveTo'](Math.sin(a) * d, Math.cos(a) * d); } return new THREE.ShapeGeometry(q);
+}
 function soldier(team) {
-  const g = new THREE.Group(), coat = flat(COATS[team], { roughness: .95 }), pack = flat(PACKS[team]), pants = flat(0x4a3f60), fur = flat(0xf3e3d3, { roughness: 1 });
+  const g = new THREE.Group(), ally = !team, skin = flat(SKIN[team]);
+  const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
+  const box = (m, w, h, d, x, y, z, p) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, p);
+  const tube = (m, a, b, h, y, p, sz = .75) => { const q = mesh(new THREE.CylinderGeometry(a, b, h, 14), m, 0, y, 0, p); q.scale.z = sz; return q; };
   const up = new THREE.Group(); up.position.y = .82; g.add(up);
-  const torso = mesh(new THREE.CylinderGeometry(.2, .27, .62, 10), coat, 0, .28, 0, up); torso.scale.z = .75;
-  mesh(new THREE.CylinderGeometry(.275, .275, .07, 10), pack, 0, .06, 0, up).scale.z = .76;
-  mesh(new THREE.BoxGeometry(.34, .42, .17), pack, 0, .32, .23, up);
+  tube(cloth, .2, .27, .62, .28, up);
   const head = new THREE.Group(); head.position.y = .76; up.add(head);
-  mesh(new THREE.SphereGeometry(.18, 14, 10), coat, 0, 0, .02, head);
-  const ring = mesh(new THREE.TorusGeometry(.125, .045, 8, 16), fur, 0, 0, -.12, head); ring.scale.y = 1.12;
-  mesh(new THREE.SphereGeometry(.125, 12, 8), flat(0x3b2b40), 0, 0, -.07, head);
-  mesh(new THREE.BoxGeometry(.2, .075, .06), flat(team ? 0xffd166 : 0xbff6ff, { roughness: .15, emissive: team ? 0x8a5a00 : 0x1c6a78 }), 0, .025, -.17, head);
+  const scarfH = new THREE.Group(), scarfB = new THREE.Group();
+  const eyes = () => { for (const s of [-1, 1]) { box(white, .038, .018, .01, s * .05, .03, -.166, head); box(M.dark, .016, .02, .012, s * .05, .03, -.168, head); box(M.dark, .05, .01, .012, s * .05, .056, -.166, head); } };
+  if (ally) {
+    // Sudadera: elástico, bolsillo canguro, cordones y capucha caída
+    tube(pants, .275, .275, .07, -.01, up); box(pants, .26, .15, .04, 0, .1, -.185, up);
+    for (const s of [-1, 1]) box(white, .012, .13, .012, s * .05, .38, -.175, up);
+    const hood = mesh(new THREE.SphereGeometry(.17, 12, 8), cloth, 0, .5, .13, up); hood.scale.set(1.05, .6, .7);
+    // Cabeza envuelta: solo queda libre la franja de los ojos
+    head.add(scarfH); up.add(scarfB);
+    mesh(new THREE.SphereGeometry(.18, 18, 12), M.white, 0, 0, .01, scarfH);
+    box(skin, .2, .07, .05, 0, .032, -.14, head); eyes();
+    const brow = mesh(new THREE.TorusGeometry(.165, .034, 8, 20), M.white, 0, .09, 0, scarfH); brow.rotation.x = 1.42;
+    const wrap = mesh(new THREE.SphereGeometry(.17, 16, 10), M.white, 0, -.075, -.03, scarfH); wrap.scale.set(1, .62, 1);
+    const knot = mesh(new THREE.SphereGeometry(.05, 8, 6), M.white, .1, .08, .16, scarfH); knot.scale.y = .8;
+    for (const x of [.08, .13]) { const t = box(M.white, .035, .15, .02, x, 0, .19, scarfH); t.rotation.x = -.25; }
+    const cowl = mesh(new THREE.TorusGeometry(.15, .065, 8, 18), M.white, 0, .57, -.01, scarfB); cowl.rotation.x = 1.5;
+    const drape = mesh(new THREE.ConeGeometry(.2, .3, 4, 1), M.white, 0, .41, -.12, scarfB); drape.rotation.set(Math.PI, 0, 0); drape.scale.z = .5;
+  } else {
+    // Uniforme militar: chaleco con franjas azules y blancas, bolsillos, casco
+    tube(gear, .245, .29, .42, .27, up); tube(pants, .28, .28, .05, .0, up);
+    for (const [y, m] of [[.2, blue], [.245, white], [.29, blue]]) tube(m, .287 - y * .03, .29 - y * .03, .045, y, up);
+    for (const x of [-.15, 0, .15]) box(gear, .11, .11, .06, x, .1, -.215, up);
+    for (const s of [-1, 1]) box(gear, .07, .06, .3, s * .15, .5, 0, up);
+    const disc = mesh(new THREE.CircleGeometry(.075, 20), blue, 0, .395, -.196, up); disc.rotation.y = Math.PI;
+    const mark = mesh(rose(.066), white, 0, .395, -.2, up); mark.rotation.y = Math.PI;
+    box(gear, .3, .3, .12, 0, .34, .23, up); box(white, .3, .04, .124, 0, .36, .232, up); box(blue, .3, .04, .124, 0, .4, .232, up); box(blue, .3, .04, .124, 0, .32, .232, up);
+    mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); box(skin, .03, .04, .03, 0, -.005, -.17, head);
+    mesh(new THREE.SphereGeometry(.185, 18, 8, 0, 6.3, 0, 1.6), cloth, 0, .04, .01, head);
+    const rim = mesh(new THREE.CylinderGeometry(.188, .2, .035, 18), gear, 0, .05, .005, head); rim.scale.z = 1.05;
+    for (const s of [-1, 1]) box(M.dark, .012, .15, .025, s * .145, -.05, -.02, head); box(M.dark, .12, .02, .03, 0, -.14, -.1, head);
+    tube(skin, .08, .09, .1, -.17, head, 1);
+  }
   const arms = new THREE.Group(); arms.position.set(0, .45, 0); up.add(arms);
-  const limb = (x, tx, ty, tz) => { const a = V(x, 0, 0), b = V(tx, ty, tz), m = mesh(new THREE.CapsuleGeometry(.065, a.distanceTo(b), 4, 8), coat, 0, 0, 0, arms); m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); mesh(new THREE.SphereGeometry(.07, 8, 6), pants, tx, ty, tz, arms); };
+  const limb = (x, tx, ty, tz) => {
+    const a = V(x, 0, 0), b = V(tx, ty, tz), m = mesh(new THREE.CapsuleGeometry(.065, a.distanceTo(b), 4, 8), cloth, 0, 0, 0, arms);
+    m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
+    if (!ally) [blue, white, blue].forEach((c, i) => { const q = mesh(new THREE.CylinderGeometry(.071, .071, .035, 12), c, 0, 0, 0, arms); q.position.copy(a).lerp(b, .3 + i * .035 / a.distanceTo(b)); q.quaternion.copy(m.quaternion); });
+    mesh(new THREE.SphereGeometry(.06, 8, 6), ally ? skin : M.dark, tx, ty, tz - .02, arms);
+  };
   limb(.24, .1, -.08, -.32); limb(-.24, .03, -.04, -.58);
-  const legs = [-1, 1].map(s => { const l = new THREE.Group(); l.position.set(s * .11, .84, 0); g.add(l); mesh(new THREE.CapsuleGeometry(.09, .52, 4, 8), pants, 0, -.36, 0, l); mesh(new THREE.BoxGeometry(.16, .14, .28), M.dark, 0, -.76, -.05, l); return l; });
-  bake(head); bake(arms); legs.forEach(l => bake(l)); bake(up, [head, arms]);
+  const legs = [-1, 1].map(s => {
+    const l = new THREE.Group(); l.position.set(s * .11, .84, 0); g.add(l); mesh(new THREE.CapsuleGeometry(.09, .52, 4, 8), pants, 0, -.36, 0, l);
+    if (ally) { box(white, .13, .1, .25, 0, -.765, -.045, l); box(white, .12, .07, .14, 0, -.7, .01, l); box(flat(0xc4c4cc), .145, .03, .29, 0, -.825, -.05, l); box(flat(0xc4c4cc), .07, .012, .1, 0, -.712, -.09, l); } // tenis
+    else { box(M.dark, .15, .14, .27, 0, -.77, -.045, l); box(M.dark, .14, .16, .15, 0, -.66, .01, l); box(gear, .13, .1, .04, 0, -.4, -.09, l); } // botas y rodillera
+    return l;
+  });
+  if (ally) { bake(scarfH, [], scarfMat); bake(scarfB, [], scarfMat); }
+  bake(head, [scarfH]); bake(arms); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB]);
   const gun = new THREE.Mesh(botGun('ak'), painted); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
   const shade = new THREE.Mesh(shadeGeo, shadeMat); scene.add(shade);
   scene.add(g); return { g, up, head, arms, legs, gun, shade };
@@ -404,7 +455,7 @@ const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(.05, 0), new THREE.Me
 const flashLight = new THREE.PointLight(0xffc070, 0, 9, 1.5); scene.add(flashLight);
 const vmMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: .1 });
 for (const id of ORDER) {
-  const g = gunModel(id), sleeve = flat(COATS[0], { roughness: .95 }), glove = flat(0x4a3f60), front = id === 'pistol' ? [-.015, -.07, .03] : [-.01, -.02, -.28];
+  const g = gunModel(id), sleeve = flat(HOODIE), glove = flat(SKIN[0]), front = id === 'pistol' ? [-.015, -.07, .03] : [-.01, -.02, -.28];
   for (const [x, y, z, ex, ez] of [[.012, -.055, .06, .09, .4], [...front, -.17, front[2] + .36]]) {
     mesh(new THREE.SphereGeometry(.036, 10, 8), glove, x, y, z, g).scale.set(1, 1.1, 1.3);
     const a = V(x, y, z + .02), b = V(ex, y - .17, ez), s = mesh(new THREE.CylinderGeometry(.034, .055, a.distanceTo(b), 10), sleeve, 0, 0, 0, g); s.position.copy(a).add(b).multiplyScalar(.5); s.quaternion.setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize());
@@ -478,7 +529,7 @@ function tryFire(e) {
   const from = o.clone().addScaledVector(d, .8).addScaledVector(side, e === me && zoom ? 0 : .12); from.y -= .1;
   if (best > 2) tracer(from, p);
   if (victim) {
-    if (victim !== me) puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, 7, .035); // plumón de la parka
+    if (victim !== me) puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, 7, .035); // polvo de la ropa
     hurt(victim, e, w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1), zone === 'head');
   } else if (wall.hit) { puff(p, wall.n, 0xcfcac6, 4); hole(p, wall.n); }
   e.punch += w.kick * (e.bot ? .25 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
