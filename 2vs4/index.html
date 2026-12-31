@@ -16,7 +16,7 @@ body{margin:0;background:#000;color:var(--snow);font:16px/1.45 "Saira Semi Conde
 h1,h2,.num{font-weight:600;letter-spacing:-.01em;line-height:1;margin:0}
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #cross{position:absolute;left:50%;top:50%}
-#cross i{position:absolute;background:var(--snow);box-shadow:0 0 0 1px rgba(0,0,0,.55)}
+#cross i{position:absolute;background:#f00;box-shadow:0 0 0 1px rgba(0,0,0,.9)}
 #hit{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0}
 #hit svg{display:block}
 #scope{position:absolute;inset:0;background:radial-gradient(circle at center,transparent 0 41vmin,#000 41.6vmin)}
@@ -78,7 +78,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
   <div id="cross"><i></i><i></i><i></i><i></i></div>
   <div id="hit"><svg width="26" height="26"><path d="M2 2l7 7M24 2l-7 7M2 24l7-7M24 24l-7-7" stroke="#fff" stroke-width="2.5"/></svg></div>
   <div id="dir"></div>
-  <div id="top"><div id="sA"><span class="num" id="nA">0</span><small>Faro</small></div><div id="clock"><span class="num" id="time">2:00</span><small id="alive"></small></div><div id="sB"><span class="num" id="nB">0</span><small>Brasa</small></div></div>
+  <div id="top"><div id="sA"><span class="num" id="nA">0</span><small>Aliados</small></div><div id="clock"><span class="num" id="time">2:00</span><small id="alive"></small></div><div id="sB"><span class="num" id="nB">0</span><small>Enemigos</small></div></div>
   <div id="life"><small>Vida</small><span class="num" id="hp">100</span><div id="bar"><i></i></div></div>
   <div id="slots"><span>1 AK-47</span><span>2 Francotirador</span><span>3 Pistola</span></div>
   <div id="ammo"><small id="wname"></small><span><span class="num" id="mag"></span><small id="res"></small></span></div>
@@ -97,7 +97,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
 <button id="pause" hidden>Menú</button>
 <main id="menu"><div id="card">
   <h1 id="title">2vs4</h1>
-  <p id="intro">Un recinto de ladrillo naranja, cuatro bloques iguales y un cruce abierto en medio. Tú y un compañero CPU contra cuatro CPU: elimina al equipo Brasa antes de que acabe el reloj. Gana quien llegue a 8 rondas.</p>
+  <p id="intro">Un recinto de ladrillo naranja, cuatro bloques iguales y un cruce abierto en medio. Tú y un compañero CPU contra cuatro CPU: elimina a los Enemigos antes de que acabe el reloj. Gana quien llegue a 8 rondas.</p>
   <fieldset><legend>Dificultad</legend><div class="seg" id="diff"><button>Fácil</button><button>Normal</button><button>Difícil</button></div></fieldset>
   <div class="row"><label>Sensibilidad<input type="range" id="sens" min="0.2" max="3" step="0.05"></label><label>Volumen<input type="range" id="vol" min="0" max="1" step="0.05"></label></div>
   <div class="go"><button id="play">Jugar</button><button id="restart" hidden>Partida nueva</button></div>

@@ -20,7 +20,7 @@ const LEVELS = [
   { react: .55, err: .075, turn: 6.5, dmg: .85 },
   { react: .28, err: .04, turn: 10, dmg: 1 },
 ];
-const TEAMS = ['Faro', 'Brasa'], WIN = 8, ROUND = 120;
+const TEAMS = ['Aliados', 'Enemigos'], WIN = 8, ROUND = 120;
 const SIZES = [2, 4]; // siempre J1 y una CPU contra cuatro CPU
 const HX = 24, HZ = 28, STAND = 1.78, DUCK = 1.24, R = .36;
 const isTouch = matchMedia('(pointer:coarse)').matches;
@@ -270,13 +270,14 @@ function clearWalk(a, b) {
 
 // ---------- Modelos ----------
 function gunModel(id) {
-  const g = new THREE.Group(), wood = flat(0xa4562a, { roughness: .5 }), steel = flat(0x35333f, { metalness: .6, roughness: .38 }), poly = flat(0x2b7f7c), edge = flat(0x6d6a7a, { metalness: .6, roughness: .35 });
+  const g = new THREE.Group(), wood = flat(0xa4562a, { roughness: .5 }), steel = flat(0x35333f, { metalness: .6, roughness: .38 }), poly = flat(0x2b7f7c), sight = flat(0xff1010, { emissive: 0x900000 }), edge = flat(0x6d6a7a, { metalness: .6, roughness: .35 });
   const b = (m, w, h, d, x, y, z, rx = 0, p = g) => { const q = mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, p); q.rotation.x = rx; return q; };
   const c = (m, r, l, x, y, z, r2 = r) => { const q = mesh(new THREE.CylinderGeometry(r2, r, l, 12), m, x, y, z, g); q.rotation.x = -Math.PI / 2; return q; };
   const mag = new THREE.Group(); g.add(mag); g.userData.mag = mag;
   if (id === 'ak') {
     b(steel, .046, .07, .27, 0, .03, -.06); b(edge, .04, .022, .25, 0, .072, -.05); b(wood, .052, .05, .18, 0, .028, -.28); b(wood, .04, .028, .15, 0, .07, -.27);
-    c(steel, .011, .34, 0, .03, -.5); c(edge, .009, .16, 0, .068, -.42); c(steel, .016, .05, 0, .03, -.68); b(steel, .008, .06, .012, 0, .075, -.6); b(steel, .03, .018, .03, 0, .09, -.2);
+    c(steel, .011, .34, 0, .03, -.5); c(edge, .009, .16, 0, .068, -.42); c(steel, .016, .05, 0, .03, -.68); b(sight, .008, .06, .012, 0, .075, -.6); b(steel, .034, .006, .03, 0, .084, -.2); for (const s of [-1, 1]) b(steel, .009, .018, .03, s * .0125, .094, -.2); // alza con muesca: deja ver el punto rojo
+   
     b(wood, .036, .1, .042, 0, -.045, .045, .3); b(wood, .038, .075, .22, 0, .01, .19, .12); b(steel, .04, .085, .012, 0, -.004, .3);
     b(steel, .012, .008, .07, 0, -.03, 0); b(edge, .034, .012, .02, .03, .055, -.04);
     b(edge, .03, .08, .06, 0, -.04, -.1, .15, mag); b(edge, .03, .08, .058, 0, -.1, -.118, .4, mag); b(edge, .03, .06, .056, 0, -.15, -.145, .62, mag);
@@ -289,7 +290,7 @@ function gunModel(id) {
     b(steel, .034, .07, .09, 0, -.055, -.06, 0, mag); g.userData.muzzle = V(0, .045, -.84);
   } else {
     b(edge, .032, .036, .2, 0, .035, -.06); b(steel, .03, .028, .17, 0, .008, -.05); b(poly, .032, .11, .048, 0, -.045, .028, .22); c(steel, .008, .02, 0, .038, -.168);
-    b(steel, .006, .012, .008, 0, .058, -.15); b(steel, .022, .012, .01, 0, .058, .03); b(steel, .01, .006, .05, 0, -.03, -.03);
+    b(sight, .008, .014, .008, 0, .06, -.15); for (const s of [-1, 1]) b(steel, .007, .013, .01, s * .0095, .059, .03); b(steel, .01, .006, .05, 0, -.03, -.03);
     b(M.dark, .026, .03, .042, 0, -.105, .042, .22, mag); g.userData.muzzle = V(0, .036, -.18);
   }
   return g;
@@ -503,8 +504,8 @@ function newRound() {
 function endRound(w) {
   phase = 'over'; phaseT = 4;
   if (w >= 0) score[w]++;
-  if (w >= 0 && score[w] >= WIN) { phase = 'end'; phaseT = 9; say(w ? 'Gana Brasa' : '¡Victoria de Faro!', `Resultado final: ${score[0]} a ${score[1]}. Empieza otra partida enseguida.`); board(true); }
-  else say(w < 0 ? 'Empate' : `Ronda para ${TEAMS[w]}`, w === 0 ? 'Buen trabajo' : w === 1 ? 'La próxima es vuestra' : 'Se acabó el tiempo');
+  if (w >= 0 && score[w] >= WIN) { phase = 'end'; phaseT = 9; say(w ? 'Ganan los Enemigos' : '¡Victoria de los Aliados!', `Resultado final: ${score[0]} a ${score[1]}. Empieza otra partida enseguida.`); board(true); }
+  else say(w < 0 ? 'Empate' : `Ronda para los ${TEAMS[w]}`, w === 0 ? 'Buen trabajo' : w === 1 ? 'La próxima es vuestra' : 'Se acabó el tiempo');
   swapped = !swapped; sound(w === 0 ? 'win' : 'lose'); hud();
 }
 let sayT = 0;
@@ -758,7 +759,7 @@ function play(fresh) {
 }
 function pause() {
   playing = false; $('pause').hidden = true; dirty = 2; input.fire = false; zoom = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa';
-  $('intro').textContent = `Faro ${score[0]}, Brasa ${score[1]}.`;
+  $('intro').textContent = `Aliados ${score[0]}, Enemigos ${score[1]}.`;
   if (document.pointerLockElement) document.exitPointerLock();
 }
 $('pause').onclick = pause; $('play').onclick = () => play(false); $('restart').onclick = () => play(true);
