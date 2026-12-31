@@ -606,12 +606,26 @@ function soldier(team, civil = false) { // civil: enemigos vestidos de calle
     for (const s of [-1, 1]) { const c = check(uvs(new THREE.BoxGeometry(.12, .075, .03), .5, .3), s * .062, .575, -.115, up); c.rotation.set(-.35, s * .35, s * .45); }
     for (const s of [-1, 1]) { const a = V(s * .085, .56, -.13), b = V(s * .012, .345, -.2), q = mesh(new THREE.CylinderGeometry(.009, .009, a.distanceTo(b), 6), cord, 0, 0, 0, up); q.position.copy(a).add(b).multiplyScalar(.5); q.quaternion.setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize()); }
     const med = (m, r, z) => { const q = mesh(new THREE.CylinderGeometry(r, r, .014, 16), m, 0, .3, z, up); q.rotation.x = Math.PI / 2; q.scale.z = 1.2; }; med(M.dark, .05, -.2); med(cord, .031, -.205);
-    // Cabeza: pelo corto con flequillo recto bajo la gorra
+    // Cabeza: pelo corto con flequillo recto bajo el casco
     mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); box(skin, .03, .04, .03, 0, -.005, -.17, head); box(flat(0x9c5a48), .055, .012, .01, 0, -.075, -.152, head);
     for (const s of [-1, 1]) { box(skin, .025, .055, .04, s * .15, .0, 0, head); box(hair, .03, .02, .012, s * .05, .058, -.163, head); }
-    mesh(new THREE.SphereGeometry(.16, 16, 10, 0, 6.3, 0, 1.75), hair, 0, .012, .018, head); box(hair, .24, .035, .05, 0, .088, -.125, head);
-    check(uvs(new THREE.SphereGeometry(.176, 18, 8, 0, 6.3, 0, 1.52), 3, .8), 0, .075, .005, head); mesh(new THREE.SphereGeometry(.016, 8, 6), cream, 0, .252, .005, head);
-    const visor = check(uvs(new THREE.CylinderGeometry(.135, .135, .016, 16, 1, false, Math.PI / 2, Math.PI), 1, .3), 0, .09, -.15, head); visor.scale.z = 1.15; visor.rotation.x = -.16;
+    mesh(new THREE.SphereGeometry(.16, 16, 10, 0, 6.3, 0, 1.75), hair, 0, .012, .018, head); box(hair, .22, .03, .04, 0, .078, -.135, head);
+    // Casco táctico negro: concha con orejeras, rieles, montura frontal, correas y bandera de México a cada lado
+    const shell = flat(0x222226), rail = flat(0x121214), felt = flat(0x34343a), HY = .055;
+    const dome = mesh(new THREE.SphereGeometry(.188, 20, 10, 0, 6.3, 0, 1.6), shell, 0, HY, .008, head); dome.scale.set(.98, 1, 1.06);
+    const rim = mesh(new THREE.CylinderGeometry(.187, .194, .03, 20), shell, 0, HY - .005, .008, head); rim.scale.z = 1.06;
+    const brim = box(shell, .22, .014, .05, 0, HY + .002, -.19, head); brim.rotation.x = -.22;
+    const nape = mesh(new THREE.CylinderGeometry(.186, .176, .085, 14, 1, true, -1.25, 2.5), new THREE.MeshStandardMaterial({ color: 0x222226, side: THREE.DoubleSide }), 0, HY - .05, .012, head); nape.scale.z = 1.05;
+    box(rail, .062, .075, .03, 0, HY + .075, -.182, head).rotation.x = .42; box(felt, .034, .045, .034, 0, HY + .075, -.186, head).rotation.x = .42; // montura
+    for (const s of [-1, 1]) {
+      const ear = box(shell, .022, .085, .13, s * .172, HY - .045, .035, head); ear.rotation.z = s * .06; box(felt, .006, .035, .07, s * .186, HY - .04, .035, head);
+      box(rail, .024, .036, .21, s * .19, HY + .032, .0, head); for (let k = 0; k < 6; k++) box(felt, .026, .018, .012, s * .192, HY + .032, -.075 + k * .03, head); box(rail, .03, .05, .035, s * .182, HY + .03, -.1, head); // riel
+      for (const [y0, z0, y1, z1] of [[HY - .02, -.075, -.125, -.105], [HY - .04, .09, -.115, -.075]]) { const a = V(s * .166, y0, z0), b = V(s * .085, y1, z1), q = box(rail, .012, a.distanceTo(b), .02, 0, 0, 0, head); q.position.copy(a).add(b).multiplyScalar(.5); q.quaternion.setFromUnitVectors(V(0, 1, 0), a.sub(b).normalize()); }
+      const flag = new THREE.Group(), n = V(s * .82, .57, .02).normalize(); flag.position.set(0, HY, .008).addScaledVector(n, .19); flag.lookAt(flag.position.clone().add(n)); head.add(flag);
+      [0x0c7a45, 0xf4f4f0, 0xc8202c].forEach((c, k) => box(flat(c), .042, .078, .012, (k - 1) * .042, 0, 0, flag)); box(rail, .134, .086, .008, 0, 0, -.003, flag);
+      const seal = mesh(new THREE.CylinderGeometry(.014, .014, .003, 10), flat(0x6b4a24), 0, .002, .0075, flag); seal.rotation.x = Math.PI / 2; box(flat(0x3f7a3a), .022, .005, .003, 0, -.014, .0075, flag);
+    }
+    box(rail, .17, .022, .035, 0, -.135, -.09, head); // barbiquejo
     tube(skin, .08, .09, .12, -.17, head, 1);
   } else {
     // Uniforme militar: chaleco con franjas azules y blancas, bolsillos, casco
