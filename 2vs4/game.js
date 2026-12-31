@@ -76,18 +76,14 @@ const dirt = tex(512, (g, s) => {
   speckle(g, s, 6500, ['#5a3d24', '#b08a5c', '#6d4a2c', '#c9a878'], 3);
   for (let i = 0; i < 70; i++) { const x = rnd(8, s - 8), y = rnd(8, s - 8), q = rnd(1.5, 4.5); g.fillStyle = 'rgba(50,32,18,.5)'; g.beginPath(); g.ellipse(x + 1, y + 1.5, q, q * .75, 0, 0, 7); g.fill(); g.fillStyle = pick(['#a39382', '#8d7d6c', '#b9a893']); g.beginPath(); g.ellipse(x, y, q, q * .7, 0, 0, 7); g.fill(); }
 });
-// Ladrillo a soga: 16 hiladas con juntas de mortero, sombra abajo y brillo arriba
-const brick = (hue, sat, light, mortar) => tex(512, (g, s) => {
-  g.fillStyle = mortar; g.fillRect(0, 0, s, s); speckle(g, s, 1500, ['#000', '#fff'], 2);
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) {
-    const l = light + rnd(-5, 5), c = k => `hsl(${H},${sat}%,${l + k}%)`, H = hue + rnd(-4, 4), Y = y * 32 + 2;
-    for (const X of [x * 64 + (y % 2) * 32 + 2, ...(y % 2 && x === 7 ? [-30] : [])]) {
-      g.fillStyle = c(0); g.fillRect(X, Y, 60, 28); g.fillStyle = c(7); g.fillRect(X, Y, 60, 3); g.fillStyle = c(-9); g.fillRect(X, Y + 25, 60, 3);
-    }
-  }
-  speckle(g, s, 2500, ['#3a1a0c', '#ffe0c0'], 2.5);
+// Arpillera: trama cruzada, manchas de polvo y una costura
+const burlap = tex(256, (g, s) => {
+  g.fillStyle = '#c2a878'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < s; i += 4) { g.fillStyle = `rgba(90,68,38,${rnd(.12, .3)})`; g.fillRect(i, 0, 1.5, s); g.fillStyle = `rgba(255,236,196,${rnd(.08, .22)})`; g.fillRect(0, i, s, 1.5); }
+  speckle(g, s, 900, ['#7d6239', '#e2cda0', '#94774a'], 5);
+  g.fillStyle = 'rgba(80,58,30,.55)'; g.fillRect(0, 120, s, 3); g.fillStyle = '#efe0bd'; for (let x = 0; x < s; x += 16) g.fillRect(x, 117, 8, 9);
 });
-const T = { floor: dirt, wall: concrete('#9d9d9f', ['#7f7f82', '#b7b7b9', '#8b8b8e']), cover: brick(19, 68, 50, '#c9bdb0') };
+const T = { floor: dirt, wall: concrete('#9d9d9f', ['#7f7f82', '#b7b7b9', '#8b8b8e']), cover: burlap };
 const M = {};
 for (const k in T) M[k] = new THREE.MeshLambertMaterial({ map: T[k] });
 const flat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...o });
@@ -156,7 +152,25 @@ function block(x, y, z, w, h, d, mat, tile, kind = 'stone') {
   })).catch(() => {});
 }
 
-// --- Mapa: muros y bloques de cemento gris, coberturas y terrazas de ladrillo naranja
+// Pila de sacos de arena: choca como una caja lisa y se dibuja con sacos sueltos (todos en un solo dibujado)
+const bags = [];
+function sandbags(x, z, w, d, h) {
+  solid(x, 0, z, w, h, d, 'sand');
+  if (!world.has(M.cover)) world.set(M.cover, []);
+  world.get(M.cover).push({ g: tiled(w - .16, h - .1, d - .16, .8).translate(x, (h - .1) / 2, z) }); // relleno: tapa los huecos
+  const rows = Math.max(1, Math.round(h / .27)), H = h / rows, thin = Math.min(w, d) <= .8;
+  for (let k = 0; k < rows; k++) {
+    const alongX = thin ? w >= d : k % 2 === 0, L = alongX ? w : d, D = alongX ? d : w; // las hiladas se cruzan
+    const n = Math.max(1, Math.round(L / .72)), m = thin ? 1 : Math.round(D / .42), half = thin && k % 2 && n > 1;
+    for (let i = 0; i < n + (half ? 1 : 0); i++) for (let j = 0; j < m; j++) {
+      if (k < rows - 1 && i > 0 && i < n - 1 && j > 0 && j < m - 1) continue; // los de dentro no se ven
+      const cut = half && (i === 0 || i === n), len = L / n * (cut ? .5 : 1), a = half ? (i === 0 ? len / 2 : i === n ? L - len / 2 : i * L / n) : (i + .5) * L / n;
+      const u = a - L / 2, v = (j + .5) * D / m - D / 2;
+      bags.push([x + (alongX ? u : v), (k + .5) * H, z + (alongX ? v : u), len, H, D / m, (alongX ? 0 : Math.PI / 2) + rnd(-.035, .035)]);
+    }
+  }
+}
+// --- Mapa: muros y bloques de cemento gris, coberturas y terrazas de sacos de arena
 for (const s of [-1, 1]) {
   block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.wall, 4);
   block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.wall, 4);
@@ -168,9 +182,9 @@ const TER = 3.6, IX = BX - BW / 2, IZ = BZ - BD / 2;
 for (const x of [-1, 1]) for (const z of [-1, 1]) {
   block(x * (BX + TER / 2), 0, z * BZ, BW - TER, 4.6, BD, M.wall, 4);
   block(x * (IX + TER / 2), 0, z * (BZ + TER / 2), TER, 4.6, BD - TER, M.wall, 4);
-  block(x * (IX + TER / 2), 0, z * (IZ + TER / 2), TER, 1.1, TER, M.cover, 2.4, 'brick');
+  sandbags(x * (IX + TER / 2), z * (IZ + TER / 2), TER, TER, 1.1);
 }
-const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover, 2.4, 'brick');
+const cover = sandbags;
 for (const s of [-1, 1]) {
   cover(s * -3.2, s * 10, 1.35, 1.35, 1.35); cover(0, s * 15, 3, .6, 2.3); // pantalla alta: evita tiros de base a base
   cover(s * 12, s * -3.2, 1.35, 1.35, 1.35); cover(s * 8.5, s * 2.2, .6, 2.6, 1.1);
@@ -179,6 +193,16 @@ for (const s of [-1, 1]) {
 }
 
 for (const [mat, list] of world) mesh(merge(list), mat, 0, 0, 0);
+
+{
+  // Un saco: almohadilla redondeada con los extremos fruncidos en el eje largo
+  const g = new THREE.SphereGeometry(1, isTouch ? 6 : 8, isTouch ? 4 : 5).rotateZ(Math.PI / 2), a = g.attributes.position, f = (v, e) => Math.sign(v) * Math.abs(v) ** e * .5;
+  for (let i = 0; i < a.count; i++) a.setXYZ(i, f(a.getX(i), .75), f(a.getY(i), .62), f(a.getZ(i), .62));
+  g.computeVertexNormals();
+  const im = new THREE.InstancedMesh(g, M.cover, bags.length), o = new THREE.Object3D(), c = new THREE.Color();
+  bags.forEach(([x, y, z, l, h, d, ry], i) => { o.position.set(x, y, z); o.rotation.y = ry; o.scale.set(l * 1.05, h * 1.16, d * 1.08); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHSL(rnd(.09, .115), rnd(.1, .3), rnd(.72, .95))); });
+  im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+}
 
 // --- Grafiti en la pared trasera de las dos bases (los equipos cambian de lado cada ronda)
 // Foto "Political graffiti displaying the message FREE PALESTINE", de FrogMan1666, Wikimedia Commons, CC0
@@ -578,7 +602,7 @@ function tryFire(e) {
   if (victim) {
     if (victim !== me) puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, 7, .035); // polvo de la ropa
     hurt(victim, e, w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1), zone === 'head', p, d);
-  } else if (wall.hit) { puff(p, wall.n, { dirt: 0x8d6a45, wood: 0xc79a62, brick: 0xd9743c }[wall.kind] || 0xcfcac6, 4); hole(p, wall.n); }
+  } else if (wall.hit) { puff(p, wall.n, { dirt: 0x8d6a45, wood: 0xc79a62, sand: 0xd8c08c }[wall.kind] || 0xcfcac6, wall.kind === 'sand' ? 9 : 4); if (wall.kind !== 'sand') hole(p, wall.n); }
   e.punch += w.kick * (e.bot ? .25 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
   flashLight.position.copy(from); flashLight.intensity = 14; sound(e.weapon, e);
   if (e === me) { vm.kick = 1; flash.visible = true; flash.rotation.z = rnd(6); flashT = .04; }
