@@ -38,7 +38,7 @@ h1,h2,.num{font-weight:600;letter-spacing:-.01em;line-height:1;margin:0}
 #top>div{display:flex;align-items:center;gap:7px;height:100%;padding:0 11px}
 #sA{background:#fff;color:#000;text-shadow:none;flex-direction:row-reverse}#sB{background:#000}
 #clock{min-width:104px;justify-content:center}
-#ammo{right:12px}
+#ammo{right:12px;width:98px;padding:0 9px;gap:4px;justify-content:space-between}#ammo small{font-size:12px}#ammo #res{margin-left:1px}
 .t0{color:#fff;font-weight:700}.t1{color:#b8b8b8}
 #slots{position:absolute;right:12px;bottom:14px;display:grid;gap:3px;font-size:14px;text-align:right}
 #slots span{padding:2px 9px;border-radius:2px;opacity:.65}#slots .on{background:var(--snow);color:var(--ink);opacity:1;text-shadow:none;font-weight:700}
@@ -67,7 +67,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
 #stick{position:absolute;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.35)}
 #stick i{position:absolute;left:33px;top:33px;width:42px;height:42px;border-radius:50%;background:var(--snow)}
 .touch #slots{display:none}
-@media(max-width:700px){#menu{background:rgba(0,0,0,.82)}#top small,#ammo small{display:none}#clock{min-width:54px}#top>div,#ammo,#pause{padding:0 8px}#life{width:76px;padding:0 8px}#pause{left:92px}#life .num,#top .num,#ammo .num{font-size:15px}}
+@media(max-width:700px){#menu{background:rgba(0,0,0,.82)}#top small,#wname{display:none}#clock{min-width:54px}#top>div,#ammo,#pause{padding:0 8px}#life,#ammo{width:76px;padding:0 8px}#ammo{justify-content:center}#pause{left:92px}#life .num,#top .num,#ammo .num{font-size:15px}}
 @media(max-width:480px){#top{left:150px;transform:none}}
 </style>
 </head>
@@ -81,7 +81,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
   <div id="top"><div id="sA"><span class="num" id="nA">0</span><small>Faro</small></div><div id="clock"><span class="num" id="time">2:00</span><small id="alive"></small></div><div id="sB"><span class="num" id="nB">0</span><small>Brasa</small></div></div>
   <div id="life"><small>Vida</small><span class="num" id="hp">100</span><div id="bar"><i></i></div></div>
   <div id="slots"><span>1 AK-47</span><span>2 Francotirador</span><span>3 Pistola</span></div>
-  <div id="ammo"><small id="wname"></small><span class="num" id="mag"></span></div>
+  <div id="ammo"><small id="wname"></small><span><span class="num" id="mag"></span><small id="res"></small></span></div>
   <div id="msg"><h2></h2><p></p></div>
   <div id="board" hidden></div>
 </div>
@@ -92,7 +92,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
   <button data-k="crouch" style="right:34px;bottom:22px">Agachar</button>
   <button data-k="aim" style="right:116px;bottom:100px">Apuntar</button>
   <button data-k="reload" style="right:92px;bottom:172px">Recarga</button>
-  <button data-k="next" style="right:22px;bottom:186px">Arma</button>
+  <button data-k="next" style="right:22px;bottom:178px">Arma</button>
 </div>
 <button id="pause" hidden>Menú</button>
 <main id="menu"><div id="card">
