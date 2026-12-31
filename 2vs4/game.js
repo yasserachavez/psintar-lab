@@ -1553,7 +1553,7 @@ let ally3d = null;
 seg('role', () => cfg.role, i => { // en plena partida cambia de arma al momento
   cfg.role = i; const e = me && ents.find(e => e.main); if (e) { e.main = ROLES[i].gun; if (e.alive) { e.weapon = e.main; e.reload = 0; giveGun(e); } } drawAlly();
 });
-const drawAuto = () => { $('auto').setAttribute('aria-pressed', cfg.auto); $('autoText').textContent = cfg.auto ? 'Se apunta solo mientras disparas. Con el Barrett, mantén para apuntar y suelta para disparar.' : 'Apuntas tú con el clic derecho o el botón Apuntar.'; $('fireKey').textContent = cfg.auto ? 'disparar (Barrett: mantén y suelta) / apuntar o cambiar aumento' : 'disparar / apuntar (la mira tiene 2 aumentos)'; };
+const drawAuto = () => { $('touch').classList.toggle('auto', cfg.auto); $('auto').setAttribute('aria-pressed', cfg.auto); $('autoText').textContent = cfg.auto ? 'Se apunta solo mientras disparas. Con el Barrett, mantén para apuntar y suelta para disparar.' : 'Apuntas tú con el clic derecho o el botón Apuntar.'; $('fireKey').textContent = cfg.auto ? 'disparar (Barrett: mantén y suelta) / apuntar o cambiar aumento' : 'disparar / apuntar (la mira tiene 2 aumentos)'; };
 $('auto').onclick = () => { cfg.auto = !cfg.auto; save(); drawAuto(); }; drawAuto();
 for (const k of ['sens', 'vol']) { $(k).value = cfg[k]; $(k).oninput = e => { cfg[k] = +e.target.value; save(); if (out) out.gain.value = cfg.vol; }; }
 function play(fresh) {
