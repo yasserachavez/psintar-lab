@@ -401,6 +401,31 @@ MAPS.gaza = addMap({ name: 'Gaza', sun: 40, orbit: [27, 15, 31], shot: [17, 21, 
     const burn = tex(512, (g, s) => { for (let i = 0; i < 80; i++) { const a = rnd(6.28), d = rnd(.31) ** .8 * s, x = s / 2 + Math.cos(a) * d, y = s / 2 + Math.sin(a) * d, q = rnd(35, 78), G = g.createRadialGradient(x, y, 0, x, y, q); G.addColorStop(0, 'rgba(12,11,11,.36)'); G.addColorStop(1, 'rgba(12,11,11,0)'); g.fillStyle = G; g.fillRect(x - q, y - q, q * 2, q * 2); } });
     const m = mesh(new THREE.PlaneGeometry(19, 9), new THREE.MeshLambertMaterial({ map: burn, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 0, .012, 0, root, false); m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
   }
+  { // Camión blindado artesanal al fondo, en la base enemiga. El jefe asoma la cabeza por la escotilla de la torreta
+    const g = new THREE.Group(); g.position.set(0, 0, -51); props.add(g);
+    const PL = [0x4b443b, 0x57493c, 0x5f5a50, 0x6b4a33, 0x7c4e30, 0x50534f], K = 0x111113, plate = () => pick(PL);
+    const b = (c, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => { const q = box(c, w, h, d, x, y, z, g); q.rotation.set(rx, ry, rz); return q; };
+    b(0x4b443b, 2.6, 2, 6.1, 0, 1.75, -1.15); b(0x3a352f, 2.3, .3, 8, 0, .68, -.1); b(0x57493c, 1.8, .6, 2.5, 0, 3.05, -.35); // caja, chasis y torreta
+    b(0x4f473d, 1.9, 1.1, 2, 0, 1.3, 2.9); b(0x5f5a50, 1.8, .06, 1.95, 0, 1.87, 2.9, .03); // cofre
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 7; k++) for (let j = 0; j < 2; j++) b(plate(), .85, .97, .02, s * 1.305, 1.25 + j * .99, -3.75 + k * .87, 0, Math.PI / 2, rnd(-.012, .012)); // placas soldadas
+      for (let k = 0; k < 9; k++) b(pick([0x7c4e30, 0x8a5a36, 0x3a352f]), rnd(.25, .6), rnd(.1, .35), .014, s * 1.322, rnd(.95, 2.6), rnd(-3.9, 1.6), 0, Math.PI / 2, rnd(-.3, .3));
+      for (let k = 0; k < 5; k++) { const z = -3.55 + k * 1.02; b(0x6d675c, .42, .36, .05, s * 1.33, 2.12, z, 0, Math.PI / 2); b(K, .26, .2, .06, s * 1.337, 2.12, z, 0, Math.PI / 2); b(plate(), .4, .05, .13, s * 1.38, 2.32, z, 0, Math.PI / 2, 0); } // troneras
+      for (let k = 0; k < 14; k++) for (const y of [.8, 2.7]) b(0x8a8172, .04, .04, .04, s * 1.32, y, -4.1 + k * .45); // remaches
+      for (const y of [.62, .8]) b(0x6d675c, .07, .07, 3.3, s * 1.36, y, .05); for (const z of [-1.4, -.3, .8]) b(0x4b443b, .1, .3, .08, s * 1.33, .72, z); // estribo
+      b(0x5f5a50, .52, .06, 1.75, s * 1.12, 1.2, 2.95); b(0x57493c, .5, .06, .6, s * 1.12, 1.08, 3.98, .5); b(0x57493c, .04, .28, 1.7, s * 1.37, 1.08, 2.9); b(plate(), .3, .9, .06, s * 1.12, 1.6, 1.96); // salpicaderas
+      b(0x6d675c, .56, .34, .06, s * .62, 2.35, 1.93); b(0x4f9a84, .42, .2, .07, s * .62, 2.35, 1.94); b(plate(), .6, .05, .16, s * .62, 2.55, 1.98, .3); // parabrisas de vidrio blindado
+      b(0x6d675c, .4, .3, .05, s * .45, 3.08, .92); b(0x4f9a84, .28, .17, .06, s * .45, 3.08, .93); b(0x6d675c, .5, .28, .05, s * .91, 3.08, -.5, 0, Math.PI / 2); b(K, .34, .14, .06, s * .915, 3.08, -.5, 0, Math.PI / 2);
+      for (const [x, y, z] of [[1.12, 2.86, 1.75], [1.12, 2.86, -4], [.78, 3.44, -1.45]]) { b(0x3a352f, .2, .2, .16, s * x, y, z); b(0xf2ead0, .15, .15, .02, s * x, y, z + (z > 0 ? .09 : -.09)); } // faros del techo
+      const lamp = cyl(0xf2ead0, .12, .12, .06, s * .82, 1.52, 3.95, g, 14); lamp.rotation.x = Math.PI / 2;
+      for (const z of [2.95, -2.05, -3.3]) { const a = cyl(0x2b2723, .56, .56, .42, s * 1.12, .56, z, g, 18), c = cyl(0xa89a80, .34, .34, .44, s * 1.12, .56, z, g, 14), e = cyl(0x5f5a50, .13, .13, .5, s * 1.12, .56, z, g, 8); a.rotation.z = c.rotation.z = e.rotation.z = Math.PI / 2; }
+    }
+    b(0x3a352f, 1.7, 1.3, .3, 0, 1.42, 4.02); for (let k = 0; k < 6; k++) b(k % 2 ? 0x7c4e30 : 0x6d5a42, 2, .15, .14, 0, .9 + k * .22, 4.22); for (const s of [-1, 1]) b(0x5f5a50, .1, 1.4, .2, s * .98, 1.45, 4.2); // parrilla de vigas
+    b(0x6b4a33, 2.75, .42, .3, 0, .78, 4.45); b(0x7c4e30, 2.6, .08, .34, 0, 1.02, 4.46); for (const s of [-1, 1]) b(0x57493c, .12, .5, .9, s * 1.32, .8, 4.05); // ariete
+    for (const z of [-4.23]) for (const s of [-1, 1]) { b(plate(), 1.2, 1.8, .03, s * .62, 1.75, z); b(0x8a8172, .06, .3, .06, s * .12, 1.7, z - .03); } // puertas traseras
+    const ring = mesh(new THREE.TorusGeometry(.36, .045, 6, 20), C(0x6d675c), 0, 3.37, .45, g); ring.rotation.x = Math.PI / 2; cyl(K, .35, .35, .02, 0, 3.352, .45, g, 20); cyl(0x57493c, .36, .36, .05, 0, 3.39, -.45, g, 20); b(0x8a8172, .3, .04, .06, 0, 3.44, -.45); // escotilla abierta
+    solid(0, 0, -52.15, 2.66, 2.75, 6.1, 'metal'); solid(0, 2.75, -51.35, 1.82, .6, 2.5, 'metal'); solid(0, 0, -48.1, 2.7, 1.88, 2, 'metal'); solid(0, 0, -46.75, 2.75, 2.1, .7, 'metal');
+  }
   // Huacales de fruta apilados junto al acotamiento
   const crates = (x, z, n) => { for (let k = 0; k < n; k++) for (const a of [-.3, .3]) for (const b of [-.3, .3]) { if (k === n - 1 && a > 0 && b > 0 && n > 2) continue; const y = k * .4; for (let q = 0; q < 3; q++) for (const e of [-1, 1]) { box(0xb98a52, .56, .09, .03, x + a, y + .07 + q * .13, z + b + e * .27); box(0xa67a46, .03, .09, .56, x + a + e * .27, y + .07 + q * .13, z + b); } box(0x6b4c2a, .5, .3, .5, x + a, y + .17, z + b); if (k === n - 1) for (let i = 0; i < 4; i++) ball(pick([0xf28a1c, 0xf5b22c, 0xd3203a]), .1, x + a + (i % 2 - .5) * .22, y + .36, z + b + ((i >> 1) - .5) * .22); } solid(x, 0, z, 1.18, n * .4, 1.18, 'wood'); };
   for (const s of [-1, 1]) { crates(10.5 * s, 1.5 * s, 3); crates(6.9 * s, 20 * s, 3); crates(-6.8 * s, 8 * s, 3); crates(-7 * s, 36 * s, 2); crates(6.8 * s, 47 * s, 3); }
@@ -430,7 +455,8 @@ MAPS.gaza = addMap({ name: 'Gaza', sun: 40, orbit: [27, 15, 31], shot: [17, 21, 
   }
   mesh(merge(veg), painted, 0, 0, 0);
 
-  MAPS.carretera = addMap({ name: 'México', street: true, sun: 62, orbit: [21, 13, 48], shot: [7.5, 6.2, 53, -1, 1.5, 18],
+  MAPS.carretera = addMap({ name: 'México', street: true, boss: V(0, 3.35 - 1.45, -50.55), // el jefe: solo la cabeza sobresale
+     sun: 62, orbit: [21, 13, 48], shot: [7.5, 6.2, 53, -1, 1.5, 18],
     ground: x => Math.abs(x) < SH ? 'stone' : 'grass', lanes: [-13.4, -8, 8, 13.4], mid: x => x, push: s => V(rnd(-12, 12), 0, -s * 51), roam: () => V(pick([-13.4, -7.6, 0, 7.6, 13.4]), 0, rnd(-51, 51)) });
 }
 
@@ -594,7 +620,7 @@ const plaidMat = new THREE.MeshLambertMaterial({ map: tex(256, (g, s) => {
   g.fillStyle = 'rgba(0,0,0,.06)'; for (let i = 0; i < s; i += 4) g.fillRect(0, i, s, 1.5);
 }) });
 const uvs = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
-function soldier(team, civil = false) { // civil: enemigos vestidos de calle
+function soldier(team, civil = false, boss = false) { // civil: enemigos vestidos de calle; el jefe va sin casco
   const g = new THREE.Group(), ally = !team, street = !ally && civil, skin = flat(SKIN[team]), plaid = [];
   const check = (geo, x, y, z, p) => { let q = plaid.find(o => o.parent === p); if (!q) { q = new THREE.Group(); p.add(q); plaid.push(q); } return mesh(geo, M.white, x, y, z, q); };
   const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : street ? 0x2a4670 : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
@@ -631,6 +657,7 @@ function soldier(team, civil = false) { // civil: enemigos vestidos de calle
     mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); box(skin, .03, .04, .03, 0, -.005, -.17, head); box(flat(0x9c5a48), .055, .012, .01, 0, -.075, -.152, head);
     for (const s of [-1, 1]) { box(skin, .025, .055, .04, s * .15, .0, 0, head); box(hair, .03, .02, .012, s * .05, .058, -.163, head); }
     mesh(new THREE.SphereGeometry(.16, 16, 10, 0, 6.3, 0, 1.75), hair, 0, .012, .018, head); box(hair, .22, .03, .04, 0, .078, -.135, head);
+    if (!boss) {
     // Casco táctico negro: concha con orejeras, rieles, montura frontal, correas y bandera de México a cada lado
     const shell = flat(0x222226), rail = flat(0x121214), felt = flat(0x34343a), HY = .055;
     const dome = mesh(new THREE.SphereGeometry(.188, 20, 10, 0, 6.3, 0, 1.6), shell, 0, HY, .008, head); dome.scale.set(.98, 1, 1.06);
@@ -647,6 +674,7 @@ function soldier(team, civil = false) { // civil: enemigos vestidos de calle
       const seal = mesh(new THREE.CylinderGeometry(.014, .014, .003, 10), flat(0x6b4a24), 0, .002, .0075, flag); seal.rotation.x = Math.PI / 2; box(flat(0x3f7a3a), .022, .005, .003, 0, -.014, .0075, flag);
     }
     box(rail, .17, .022, .035, 0, -.135, -.09, head); // barbiquejo
+    } else mesh(new THREE.SphereGeometry(.166, 16, 10, 0, 6.3, 0, 1.35), hair, 0, .022, .008, head);
     tube(skin, .08, .09, .12, -.17, head, 1);
   } else {
     // Uniforme militar: chaleco con franjas azules y blancas, bolsillos, casco
@@ -663,7 +691,7 @@ function soldier(team, civil = false) { // civil: enemigos vestidos de calle
     for (const s of [-1, 1]) box(M.dark, .012, .15, .025, s * .145, -.05, -.02, head); box(M.dark, .12, .02, .03, 0, -.14, -.1, head);
     tube(skin, .08, .09, .1, -.17, head, 1);
   }
-  const arms = new THREE.Group(); arms.position.set(0, .45, 0); up.add(arms);
+  const arms = new THREE.Group(); arms.position.set(0, boss ? .64 : .45, 0); up.add(arms);
   const limb = (x, tx, ty, tz) => {
     if (street) { // manga arremangada; el brazo izquierdo va tatuado, con los huesos de la mano
       const a = V(x, 0, 0), b = V(tx, ty, tz), k = a.clone().lerp(b, .55), up1 = V(0, 1, 0), dir = b.clone().sub(a).normalize(), ink = flat(0x2b2626), bone = flat(0xd8bd9c), inked = x < 0;
@@ -839,15 +867,15 @@ let ents = [], me = null, phase = 'menu', phaseT = 0, now = 0, score = [0, 0], s
 const input = { x: 0, z: 0, jump: false, crouch: false, fire: false, aim: false, trigger: false };
 const keys = {};
 const NAMES = [['Nilo'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
-function newEnt(team, name, bot) {
-  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, body: soldier(team, cur.street), ai: {} };
+function newEnt(team, name, bot, boss = false) {
+  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, body: soldier(team, cur.street, boss), ai: {} };
 }
 function newMatch() {
   if (ents.length) for (const e of ents) e.kills = e.deaths = 0; // se reutilizan los personajes
   else {
     ents = [me = newEnt(0, 'J1', false)];
     for (let i = 1; i < SIZES[0]; i++) ents.push(newEnt(0, NAMES[0][i - 1], true));
-    for (let i = 0; i < SIZES[1]; i++) ents.push(newEnt(1, NAMES[1][i], true));
+    for (let i = 0; i < SIZES[1]; i++) { const boss = !!cur.boss && i === SIZES[1] - 1; ents.push(newEnt(1, boss ? 'Jefe' : NAMES[1][i], true, boss)); }
   }
   score = [0, 0]; swapped = false; newRound();
 }
@@ -860,6 +888,7 @@ function newRound() {
     for (const k of ORDER) e.ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].res };
     e.weapon = e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon;
     e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0 };
+    if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'ak'; } // doble vida
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
   zoom = 0; vm.swap = 1; input.trigger = false;
@@ -870,7 +899,7 @@ function endRound(w) {
   if (w >= 0) score[w]++;
   if (w >= 0 && score[w] >= WIN) { phase = 'end'; phaseT = 9; say(w ? 'Ganan los Enemigos' : '¡Victoria de los Aliados!', `Resultado final: ${score[0]} a ${score[1]}. Empieza otra partida enseguida.`); board(true); }
   else say(w < 0 ? 'Empate' : `Ronda para los ${TEAMS[w]}`, w === 0 ? 'Buen trabajo' : w === 1 ? 'La próxima es vuestra' : 'Se acabó el tiempo');
-  swapped = !swapped; sound(w === 0 ? 'win' : 'lose'); hud();
+  swapped = !cur.boss && !swapped; sound(w === 0 ? 'win' : 'lose'); hud();
 }
 let sayT = 0;
 function say(a, b = '', t = 0) { $('msg').children[0].textContent = a; $('msg').children[1].textContent = b; sayT = t; }
@@ -922,7 +951,7 @@ function hurt(v, by, dmg, hs, at, dir) {
   if (v.bot && !v.ai.target) { v.ai.last = by.pos.clone(); v.ai.path = []; v.ai.alert = now + 1.5; v.ai.lookAt = by.pos.clone(); }
   if (v.hp > 0) return;
   blood(at, dir);
-  v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = .001; v.body.g.visible = true; v.fall = pick([-1, 1]);
+  v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = .001; v.body.g.visible = true; v.fall = v.boss ? -1 : pick([-1, 1]);
   if (v === me) zoom = 0;
   const n = [0, 1].map(t => ents.filter(e => e.team === t && e.alive).length); if (!n[0]) endRound(1); else if (!n[1]) endRound(0);
 }
@@ -935,16 +964,16 @@ function bot(e, dt) {
     for (const t of ents) {
       if (!t.alive || t.team === e.team) continue;
       const d = t.pos.distanceTo(e.pos), off = Math.abs(angle(Math.atan2(e.pos.x - t.pos.x, e.pos.z - t.pos.z) - e.yaw));
-      if (off > (a.alert > now ? 3.2 : 1.05) || d > bd) continue;
+      if (off > (a.alert > now ? 3.2 : 1.05) || d > bd || (e.boss && d > 62)) continue;
       if (sees(eye, V(t.pos.x, t.pos.y + t.h - .2, t.pos.z)) || sees(eye, V(t.pos.x, t.pos.y + t.h * .6, t.pos.z))) { best = t; bd = d; }
     }
     if (best && best !== a.target) { a.react = now + L.react * rnd(.7, 1.4); a.ex = rnd(-1, 1) * L.err * 2.2; a.ey = rnd(-1, 1) * L.err; a.head = Math.random() < .12 + cfg.diff * .12; }
     if (a.target && !best) { a.path = []; }
-    a.target = best; if (best) { a.last = best.pos.clone(); }
+    a.target = best; if (best) { a.seen = now; a.last = best.pos.clone(); }
   }
   let wx = 0, wz = 0, duck = false, ty = e.yaw, tp = 0, speed = w.speed * .9;
   if (a.target?.alive) {
-    const t = a.target, aim = V(t.pos.x, t.pos.y + (a.head ? t.h - .16 : t.h * .66), t.pos.z), d = aim.clone().sub(eye), dist = d.length();
+    const t = a.target, aim = V(t.pos.x, t.pos.y + (a.head || t.boss ? t.h - .16 : t.h * .66), t.pos.z), d = aim.clone().sub(eye), dist = d.length();
     const k = Math.exp(-dt * 1.6); a.ex = a.ex * k + rnd(-1, 1) * L.err * dt * 9; a.ey = a.ey * k + rnd(-1, 1) * L.err * dt * 5;
     ty = Math.atan2(-d.x, -d.z) + a.ex; tp = Math.asin(d.y / dist) + a.ey - e.punch * .6;
     if ((a.strafeT -= dt) <= 0) { a.strafeT = rnd(.4, 1.1); a.strafe = pick([-1, 1, 0]); a.low = dist > 12 && Math.random() < .4; }
@@ -952,7 +981,8 @@ function bot(e, dt) {
     if (now > a.react && Math.abs(angle(ty - e.yaw)) < .09 && now > a.burst) { if (tryFire(e) && (w.auto ? e.shots % (dist > 16 ? 4 : 9) === 0 : true)) a.burst = now + (w.auto ? rnd(.25, .5) : w.scope ? rnd(.1, .5) : rnd(.1, .25)); }
   } else {
     e.shots = 0; if (e.ammo[e.weapon].mag < w.mag * .45) reload(e);
-    if (!a.path.length) {
+    if (e.boss) ty = a.last && (a.alert > now || now - (a.seen || -9) < 3) ? Math.atan2(e.pos.x - a.last.x, e.pos.z - a.last.z) : Math.PI + Math.sin(now * .5) * .9; // vigila la carretera
+    else if (!a.path.length) {
       const s = (e.team === 0) !== swapped ? 1 : -1; let g;
       if (a.last) { g = a.last; a.last = null; } else if (a.leg === 0) { g = V(cur.mid(a.lane), 0, 0); a.leg = 1; } else if (a.leg === 1) { g = cur.push(s); a.leg = 2; } else g = cur.roam();
       a.path = route(e.pos, g); a.stuck = 0; a.pathT = now;
@@ -967,6 +997,7 @@ function bot(e, dt) {
     if (a.alert > now && a.lookAt) ty = Math.atan2(e.pos.x - a.lookAt.x, e.pos.z - a.lookAt.z);
   }
   const m = L.turn * dt; e.yaw += clamp(angle(ty - e.yaw), -m, m); e.pitch += clamp(tp - e.pitch, -m, m);
+  if (e.boss) return; // no sale del camión
   for (const o of ents) if (o !== e && o.alive) { const dx = e.pos.x - o.pos.x, dz = e.pos.z - o.pos.z, d = Math.hypot(dx, dz); if (d < .85 && d > .01) { wx += dx / d * .7; wz += dz / d * .7; } }
   const l = Math.hypot(wx, wz); if (l > 1) { wx /= l; wz /= l; }
   physics(e, wx, wz, speed, a.stuck > .4, duck, dt);
@@ -983,8 +1014,8 @@ function step(dt) {
     if (!e.alive) { e.deadT += dt; continue; }
     if (e.reload) { const was = e.reload; e.reload = Math.max(0, e.reload - dt); const w = WEAPONS[e.weapon]; if (was > w.reload * .3 && e.reload <= w.reload * .3) sound('in', e); if (!e.reload) { const a = e.ammo[e.weapon], n = Math.min(w.mag - a.mag, a.res); a.mag += n; if (!e.bot) a.res -= n; } }
     const k = Math.exp(-dt * 7); e.punch *= k; e.punchY *= k;
-    if (phase === 'ready') { physics(e, 0, 0, 0, false, !e.bot && input.crouch, dt); continue; }
-    if (e.bot) { bot(e, dt); continue; }
+    if (phase === 'ready') { if (!e.boss) physics(e, 0, 0, 0, false, !e.bot && input.crouch, dt); continue; }
+    if (e.bot || e.boss) { bot(e, dt); continue; }
     const w = WEAPONS[e.weapon], s = Math.sin(e.yaw), c = Math.cos(e.yaw), l = Math.max(1, Math.hypot(input.x, input.z));
     physics(e, (c * input.x + s * input.z) / l, (-s * input.x + c * input.z) / l, w.speed * (zoom ? .6 : 1), input.jump, input.crouch, dt);
     if (input.fire && (w.auto || input.trigger)) { if (now >= e.next) { tryFire(e); input.trigger = false; if (w.scope) unscope = .12; } } else if (!input.fire) e.shots = 0;
