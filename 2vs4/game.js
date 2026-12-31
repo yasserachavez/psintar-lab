@@ -1034,11 +1034,12 @@ function bot(e, dt) {
     for (const t of ents) {
       if (!t.alive || t.team === e.team) continue;
       const d = t.pos.distanceTo(e.pos), off = Math.abs(angle(Math.atan2(e.pos.x - t.pos.x, e.pos.z - t.pos.z) - e.yaw));
-      if (off > (a.alert > now ? 3.2 : 1.05) || d > bd || (e.boss && d > 62)) continue;
+      if (off > (a.alert > now ? 3.2 : 1.05) || d > bd) continue;
       if (sees(eye, V(t.pos.x, t.pos.y + t.h - .2, t.pos.z)) || sees(eye, V(t.pos.x, t.pos.y + t.h * .6, t.pos.z))) { best = t; bd = d; }
     }
     if (best && best !== a.target) { a.react = now + L.react * rnd(.7, 1.4); a.ex = rnd(-1, 1) * L.err * 2.2; a.ey = rnd(-1, 1) * L.err; a.head = Math.random() < .12 + cfg.diff * .12; }
     if (a.target && !best) { a.path = []; }
+    if (best && e.boss && !sees(eye, V(best.pos.x, best.pos.y + best.h * .66, best.pos.z))) a.head = true; // cuerpo tapado: a la cabeza
     a.target = best; if (best) { a.seen = now; a.last = best.pos.clone(); a.spot = a.last; }
   }
   if (e.toss > 0) { // brazo atrás y suelta
@@ -1050,7 +1051,8 @@ function bot(e, dt) {
   if (a.target?.alive) {
     const t = a.target, aim = V(t.pos.x, t.pos.y + (a.head || t.boss ? t.h - .16 : t.h * .66), t.pos.z), d = aim.clone().sub(eye), dist = d.length();
     const k = Math.exp(-dt * 1.6); a.ex = a.ex * k + rnd(-1, 1) * L.err * dt * 9; a.ey = a.ey * k + rnd(-1, 1) * L.err * dt * 5;
-    ty = Math.atan2(-d.x, -d.z) + a.ex; tp = Math.asin(d.y / dist) + a.ey - e.punch * .6;
+    const calm = e.boss ? Math.min(1, 22 / dist) : 1; // el jefe usa la mira: a lo lejos falla por metros, no por grados
+    ty = Math.atan2(-d.x, -d.z) + a.ex * calm; tp = Math.asin(d.y / dist) + a.ey * calm - e.punch * .6;
     if ((a.strafeT -= dt) <= 0) { a.strafeT = rnd(.4, 1.1); a.strafe = pick([-1, 1, 0]); a.low = dist > 12 && Math.random() < .4; }
     const s = w.scope ? 0 : a.strafe; wx = Math.cos(e.yaw) * s; wz = -Math.sin(e.yaw) * s; speed *= .6; duck = a.low;
     if (now > a.react && Math.abs(angle(ty - e.yaw)) < .09 && now > a.burst) { if (tryFire(e) && (w.auto ? e.shots % (dist > 16 ? 4 : 9) === 0 : true)) a.burst = now + (w.auto ? rnd(.25, .5) : w.scope ? rnd(.1, .5) : rnd(.1, .25)); }
