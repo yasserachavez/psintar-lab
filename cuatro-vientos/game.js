@@ -41,8 +41,8 @@ scene.fog = new THREE.Fog(0xe3a6a8, 45, 190);
 const camera = new THREE.PerspectiveCamera(75, 1, .05, 600);
 camera.rotation.order = 'YXZ';
 const SUN = V(-.62, .42, .5).normalize();
-scene.add(new THREE.HemisphereLight(0xb9b4ff, 0xe8b9b0, 1.5));
-const sun = new THREE.DirectionalLight(0xffc49a, 3.2);
+scene.add(new THREE.HemisphereLight(0xe4e6ec, 0xb8b4b0, 1.7));
+const sun = new THREE.DirectionalLight(0xfff0de, 2.8);
 sun.position.copy(SUN).multiplyScalar(80);
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(isTouch ? 1024 : 2048);
@@ -116,18 +116,18 @@ for (const s of [-1, 1]) {
   block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.concrete, 4);
   block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.concrete, 4);
 }
-// Cuatro bloques en molinete: cada brazo de la cruz queda desplazado respecto al de enfrente
-const BLOCKS = [[-17, -5.5, -18, -2], [2, 17, -18, -5.5], [5.5, 17, 2, 18], [-17, -2, 5.5, 18]]; // x0, x1, z0, z1
-for (const [x0, x1, z0, z1] of BLOCKS) block((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, 4.6, z1 - z0, M.concrete, 4);
+// Cuatro bloques iguales, centrados y simétricos: entre ellos queda una cruz recta
+const BX = 10.75, BZ = 11.25, BW = 12.5, BD = 13.5; // centro y medidas de cada bloque
+for (const x of [-1, 1]) for (const z of [-1, 1]) block(x * BX, 0, z * BZ, BW, 4.6, BD, M.concrete, 4);
 // Plataforma central, con un escalón a cada lado para subir
 block(0, 0, 0, 4.4, 1.9, 4.4, M.concrete, 4);
 const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover, 4);
 for (const s of [-1, 1]) {
   cover(s * 2.8, 0, 1.2, 1.8, .95);
-  cover(s * 4.7, s * 9, 1.35, 1.35, 1.35); cover(s * .2, s * 14.5, 3, .6, 1.1);
-  cover(s * 12, s * -4.6, 1.35, 1.35, 1.35); cover(s * 9, s * -.3, .6, 2.6, 1.1);
+  cover(s * -3.2, s * 10, 1.35, 1.35, 1.35); cover(s * 2.4, s * 15, 2.8, .6, 1.1);
+  cover(s * 12, s * -3.2, 1.35, 1.35, 1.35); cover(s * 8.5, s * 2.2, .6, 2.6, 1.1);
   cover(s * 22.6, s * 7.5, 1.5, 1.5, 1.5); cover(s * 19.4, s * -9, 3.2, .6, 1.1);
-  cover(s * -9, s * 21.5, 4, .7, 1.1); cover(s * 10, s * 21.5, 4, .7, 1.1);
+  cover(s * -10.75, s * 21.5, 4, .7, 1.1); cover(s * 10.75, s * 21.5, 4, .7, 1.1);
 }
 
 // ---------- Geometría: rayos y choques ----------
