@@ -64,10 +64,21 @@ const concrete = (base, spots) => tex(512, (g, s) => {
   g.fillStyle = base; g.fillRect(0, 0, s, s); speckle(g, s, 5000, spots, 3);
   g.fillStyle = 'rgba(50,46,56,.35)'; g.fillRect(0, 0, s, 3); g.fillRect(0, 0, 3, s); // juntas de las losas
 });
+// Ladrillo a soga: 16 hiladas con juntas de mortero, sombra abajo y brillo arriba
+const brick = (hue, sat, light, mortar) => tex(512, (g, s) => {
+  g.fillStyle = mortar; g.fillRect(0, 0, s, s); speckle(g, s, 1500, ['#000', '#fff'], 2);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) {
+    const l = light + rnd(-5, 5), c = k => `hsl(${H},${sat}%,${l + k}%)`, H = hue + rnd(-4, 4), Y = y * 32 + 2;
+    for (const X of [x * 64 + (y % 2) * 32 + 2, ...(y % 2 && x === 7 ? [-30] : [])]) {
+      g.fillStyle = c(0); g.fillRect(X, Y, 60, 28); g.fillStyle = c(7); g.fillRect(X, Y, 60, 3); g.fillStyle = c(-9); g.fillRect(X, Y + 25, 60, 3);
+    }
+  }
+  speckle(g, s, 2500, ['#3a1a0c', '#ffe0c0'], 2.5);
+});
 const T = {
-  floor: concrete('#a9a6a6', ['#8a8788', '#c2bfbe', '#959293']),
-  concrete: concrete('#bdb8b4', ['#9b9693', '#d3cec9', '#a8a39f']),
-  cover: concrete('#8f8b8c', ['#747072', '#a9a5a5']),
+  floor: concrete('#9c9c9d', ['#7f7f81', '#b5b5b5', '#8a8a8c']),
+  wall: brick(19, 68, 50, '#c9bdb0'),
+  cover: brick(23, 42, 37, '#b3a594'),
 };
 const M = {};
 for (const k in T) M[k] = new THREE.MeshStandardMaterial({ map: T[k], roughness: .92 });
@@ -112,21 +123,21 @@ function block(x, y, z, w, h, d, mat, tile, kind = 'stone') { solid(x, y, z, w, 
   }
 }
 
-// --- Mapa: todo de concreto
+// --- Mapa: ladrillo naranja en muros y bloques, café en bardas y terrazas
 for (const s of [-1, 1]) {
-  block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.concrete, 4);
-  block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.concrete, 4);
+  block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.wall, 2.4);
+  block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.wall, 2.4);
 }
 // Cuatro bloques iguales, centrados y simétricos: entre ellos queda una cruz recta
 const BX = 10.75, BZ = 11.25, BW = 12.5, BD = 13.5; // centro y medidas de cada bloque
 // La esquina interior de cada uno es una terraza baja (1,1 m): se sube de un salto y domina el cruce
 const TER = 3.6, IX = BX - BW / 2, IZ = BZ - BD / 2;
 for (const x of [-1, 1]) for (const z of [-1, 1]) {
-  block(x * (BX + TER / 2), 0, z * BZ, BW - TER, 4.6, BD, M.concrete, 4);
-  block(x * (IX + TER / 2), 0, z * (BZ + TER / 2), TER, 4.6, BD - TER, M.concrete, 4);
-  block(x * (IX + TER / 2), 0, z * (IZ + TER / 2), TER, 1.1, TER, M.cover, 4);
+  block(x * (BX + TER / 2), 0, z * BZ, BW - TER, 4.6, BD, M.wall, 2.4);
+  block(x * (IX + TER / 2), 0, z * (BZ + TER / 2), TER, 4.6, BD - TER, M.wall, 2.4);
+  block(x * (IX + TER / 2), 0, z * (IZ + TER / 2), TER, 1.1, TER, M.cover, 2.4);
 }
-const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover, 4);
+const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover, 2.4);
 for (const s of [-1, 1]) {
   cover(s * -3.2, s * 10, 1.35, 1.35, 1.35); cover(0, s * 15, 3, .6, 2.3); // pantalla alta: evita tiros de base a base
   cover(s * 12, s * -3.2, 1.35, 1.35, 1.35); cover(s * 8.5, s * 2.2, .6, 2.6, 1.1);
