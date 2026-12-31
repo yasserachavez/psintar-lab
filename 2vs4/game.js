@@ -371,7 +371,7 @@ MAPS.gaza = addMap({ name: 'Gaza', sun: 40, orbit: [27, 15, 31], shot: [17, 21, 
     const n = type === 'pickup' ? 2.5 : type === 'combi' ? 2.3 : 2.15; for (const s of [-1, 1]) { box(0xfff3c8, .3, .16, .04, s * .62, .72, -n, g); box(0xc0241c, .26, .16, .04, s * .66, .72, n, g); } for (const s of [-1, 1]) box(0x8b9198, 1.8, .14, .1, 0, .43, s * n, g);
   };
   for (const s of [-1, 1]) { const t = s < 0; car('pickup', 3 * s, 15 * s, t ? 0xb3261e : 0x2b5fa3, t); car('combi', -2.9 * s, 27 * s, t ? 0x2f8f7a : 0xd98a1f, !t); car('sedan', 2.7 * s, 40 * s, t ? 0xe6e6e2 : 0x5b5f66, t); }
-  { // Tráiler calcinado y atravesado en el centro: barrera baja. Se dispara por encima, pero no se puede saltar
+  { // Tráiler atravesado en el centro: la caja calcinada es una barrera baja. Se dispara por encima, pero no se puede saltar
     const BURNT = [0x1a1918, 0x242120, 0x2f2a27, 0x3a2f29, 0x5e3521, 0x74432a], ash = 0x6d6965, soot = () => pick(BURNT), TOP = 1.25;
     const bit = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0, c = soot()) => { const q = box(c, w, h, d, x, y, z); q.rotation.set(rx, ry, rz); return q; };
     for (const z of [-.5, .5]) bit(13, .16, .12, -.2, .42, z, 0, 0, 0, 0x242120); for (let x = -6.6; x < 6; x += 1.1) bit(.1, .1, 2.2, x, .5, 0); bit(9.8, .06, 2.4, -2.1, .55, 0, 0, 0, 0, 0x1a1918); // chasis y piso
@@ -380,11 +380,21 @@ MAPS.gaza = addMap({ name: 'Gaza', sun: 40, orbit: [27, 15, 31], shot: [17, 21, 
     }
     for (const z of [-1.22, 1.22]) { bit(4.4, .05, .05, -4.6, 1.2, z, 0, 0, .012); bit(3.2, .05, .05, .4, 1.14, z, 0, 0, -.03); } bit(.05, .66, 2.4, -6.98, .88, 0); bit(.05, .6, 2.4, 2.8, .85, 0);
     for (let i = 0; i < 26; i++) bit(rnd(.3, .9), rnd(.08, .3), rnd(.25, .8), rnd(-6.4, 2.3), rnd(.62, .9), rnd(-.85, .85), rnd(-.4, .4), rnd(3), rnd(-.4, .4), i % 5 ? soot() : ash); // carga quemada
-    // Cabina hundida, sin vidrios ni techo, y motor a la vista
-    bit(2.1, .5, 2.3, 4.1, .72, 0, 0, 0, 0, 0x2f2a27); for (const s of [-1, 1]) { bit(1, .28, .05, 4.35, 1.08, s * 1.14, s * -.08, 0, .04); for (const x of [3.15, 5.08]) bit(.07, .34, .07, x, 1.08, s * 1.1, 0, 0, rnd(-.12, .12)); }
-    bit(.08, .3, 2.2, 5.12, 1.05, 0); bit(.5, .3, .5, 3.7, 1.02, -.5, .1, .3, .2); bit(.5, .3, .5, 3.7, 1.0, .5, -.1, -.2, -.1); const wheel = cyl(0x1a1918, .2, .2, .03, 4.75, 1.1, -.5); wheel.rotation.z = 1.1;
-    bit(1.4, .3, 1.9, 5.95, .62, 0); bit(.9, .3, .6, 5.85, .92, 0, 0, .1, 0, 0x74432a); bit(1.3, .04, 1.1, 5.95, 1.1, -.5, .16, .1, .1, 0x5e3521); for (const s of [-1, 1]) bit(1.4, .22, .06, 5.95, .84, s * 1.02, 0, 0, rnd(-.06, .06)); bit(.05, .6, 1.3, 6.68, .78, 0, 0, 0, .12); bit(.12, .22, 2.2, 6.78, .42, 0, 0, .05, 0, 0x3a2f29);
-    for (const x of [-6, -4.9, 3.2, 5.9]) for (const z of [-1, 1]) { const a = cyl(0x5e3521, .3, .3, .28, x, .3, z, props, 14), b = cyl(0x1a1918, .17, .17, .3, x, .3, z, props, 10), c = mesh(new THREE.TorusGeometry(.33, .025, 5, 16), C(0x2f2a27), x, .33, z, props); a.rotation.x = b.rotation.x = Math.PI / 2; c.rotation.x = rnd(-.15, .15); } // rines sin llanta
+    // Cabina entera pero chamuscada: conserva la forma y parte del rojo; vidrios rotos
+    const RED = 0x9c2b20, DULL = 0x6e2a20, SOOT = 0x241f1d, HOLE = 0x0e0e10;
+    bit(2.1, 1.25, 2.35, 4.1, 1.33, 0, 0, 0, 0, RED); bit(2.1, .1, 2.35, 4.1, 2.78, 0, 0, 0, 0, SOOT); bit(.1, .8, 2.35, 3.1, 2.35, 0, 0, 0, 0, SOOT); // cuerpo, techo y respaldo
+    for (const s of [-1, 1]) { for (const x of [3.12, 3.98, 5.08]) bit(.12, .84, .1, x, 2.33, s * 1.125, 0, 0, 0, x < 4 ? SOOT : DULL); bit(1.9, .06, .06, 4.1, 1.98, s * 1.15, 0, 0, 0, SOOT); } bit(.1, .84, .1, 5.1, 2.33, 0, 0, 0, 0, DULL);
+    bit(1.9, .06, 2.1, 4.1, 1.97, 0, 0, 0, 0, HOLE); for (const s of [-1, 1]) { bit(.5, .75, .5, 3.55, 2.2, s * .5, 0, 0, 0, SOOT); bit(.3, .1, .02, 4.7, 2.03, s * 1.14, 0, 0, .3, 0x4a5a66); bit(.02, .14, .4, 5.12, 2.05, s * .75, s * .3, 0, 0, 0x4a5a66); } // asientos y restos de vidrio
+    const wheel = cyl(0x1a1918, .22, .22, .03, 4.75, 2.12, -.5); wheel.rotation.z = 1.1;
+    bit(1.55, .95, 2, 5.9, 1.22, 0, 0, 0, 0, RED); bit(1.5, .05, 1.7, 5.9, 1.71, 0, 0, 0, -.03, DULL); for (const s of [-1, 1]) bit(1.35, .12, .36, 5.92, 1.13, s * 1.08, 0, 0, 0, DULL); // cofre y salpicaderas
+    bit(.06, .8, 1.3, 6.69, 1.18, 0, 0, 0, 0, 0x4c4f53); for (let k = 0; k < 5; k++) bit(.03, .06, 1.16, 6.73, .9 + k * .14, 0, 0, 0, 0, 0x1a1918); bit(.16, .28, 2.3, 6.76, .55, 0, 0, .03, .04, 0x55585c); for (const s of [-1, 1]) bit(.05, .2, .28, 6.7, 1.1, s * .82, 0, 0, 0, s > 0 ? 0xb9b39a : HOLE); // parrilla, defensa y faros
+    for (const s of [-1, 1]) { // puertas, estribo, escapes y manchas de humo que suben de las ventanas
+      bit(.03, 1.05, .02, 3.45, 1.4, s * 1.18, 0, 0, 0, SOOT); bit(.03, 1.05, .02, 4.75, 1.4, s * 1.18, 0, 0, 0, SOOT); bit(.18, .04, .04, 3.65, 1.6, s * 1.19, 0, 0, 0, 0x4c4f53); bit(1.5, .08, .3, 4.1, .62, s * 1.15, 0, 0, 0, 0x2f2a27); const pipe = cyl(0x3a2f29, .07, .07, 2.1, 2.98, 2.05, s * 1.02, props, 8); pipe.rotation.z = s * .03;
+      for (const [x, y, w, a] of [[3.6, 1.86, .7, .2], [4.5, 1.88, .5, .14], [3.3, .95, .45, .34], [4.35, .82, .6, .16]]) bit(w, a, .012, x, y, s * 1.178, 0, 0, rnd(-.12, .12), x < 4 ? SOOT : DULL); bit(.5, .3, .012, 5.45, 1.45, s * 1.003, 0, 0, .2, SOOT); bit(.35, .22, .012, 6.2, 1.5, s * 1.003, 0, 0, -.15, 0x74432a);
+    }
+    for (const x of [3.35, 5.9]) for (const z of [-1, 1]) { const a = cyl(0x1d1d20, .5, .5, .34, x, .5, z, props, 16), b = cyl(0x7a6a5e, .25, .25, .35, x, .5, z, props, 10); a.rotation.x = b.rotation.x = Math.PI / 2; }
+    solid(4.1, 0, 0, 2.2, 1.99, 2.36, 'metal'); solid(4.1, 2.73, 0, 2.1, .1, 2.36, 'metal'); solid(3.1, 1.99, 0, .12, .74, 2.36, 'metal'); // por las ventanas sí pasa la bala solid(5.95, 0, 0, 1.6, 1.74, 2.3, 'metal');
+    for (const x of [-6, -4.9]) for (const z of [-1, 1]) { const a = cyl(0x5e3521, .3, .3, .28, x, .3, z, props, 14), b = cyl(0x1a1918, .17, .17, .3, x, .3, z, props, 10), c = mesh(new THREE.TorusGeometry(.33, .025, 5, 16), C(0x2f2a27), x, .33, z, props); a.rotation.x = b.rotation.x = Math.PI / 2; c.rotation.x = rnd(-.15, .15); } // rines sin llanta
     for (let i = 0; i < 34; i++) { const a = rnd(6.28), s = rnd(.06, .22); bit(s * 1.6, s * .5, s, Math.cos(a) * rnd(6.6, 7.9) * rnd(.5, 1), s * .25, Math.sin(a) * rnd(1.6, 2.7), 0, rnd(3), rnd(-.2, .2), i % 4 ? soot() : ash); }
     solid(-.12, 0, 0, 13.8, TOP, 2.5, 'metal'); solid(-.12, TOP, 0, 13.8, 6, 2.5, 'gap');
     // Mancha de hollín en el asfalto
