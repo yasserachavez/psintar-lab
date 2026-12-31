@@ -1097,7 +1097,7 @@ function squadGoal(e) { // siguiente destino con su grupo; null mientras espera 
   [g.goal, g.hold] = g.goals.shift() || [cur.roam(), Math.random() < .3 ? rnd(1, 3) : 0]; g.step++; g.first = 0; return squadGoal(e);
 }
 function newRound() {
-  const count = [0, 0];
+  const count = [0, 0]; clearGibs();
   for (const e of ents) {
     const side = (e.team === 0) !== swapped ? 1 : -1, i = count[e.team]++;
     e.pos.set((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 3 * side, 0, side * (HZ - 2.5)); e.vel.set(0, 0, 0);
@@ -1204,6 +1204,67 @@ function tryFire(e) {
   return true;
 }
 let flashT = 0, hurtA = 0, hitA = 0, dirA = 0, dirSrc = V();
+// ---------- Impacto de Barrett: el cuerpo se parte en trozos que vuelan, rebotan y quedan en el suelo hasta la ronda siguiente
+const MEAT = new THREE.Color(0x6e0508), gibs = [];
+function chunksOf(e) { // se corta una vez por personaje y se reutiliza
+  const b = e.body; if (b.chunks) return b.chunks; b.chunks = [];
+  const cut = (tris, ax, at, s) => { // recorta los triángulos contra un plano, dejando el lado s
+    const out = []; for (const t of tris) {
+      const q = []; for (let i = 0; i < 3; i++) { const a = t[i], c = t[(i + 1) % 3], da = (a[ax] - at) * s, dc = (c[ax] - at) * s; if (da >= 0) q.push(a); if (da >= 0 !== dc >= 0) { const k = da / (da - dc); q.push(a.map((v, j) => v + (c[j] - v) * k)); } }
+      for (let i = 2; i < q.length; i++) out.push([q[0], q[i - 1], q[i]]);
+    } return out;
+  };
+  const parts = [b.head, b.arms, ...b.legs, b.up], plans = [[[]], [[0, 0, 1, 2, -.2, 1], [0, 0, 1, 2, -.2, -1], [0, 0, -1, 2, -.2, 1], [0, 0, -1, 2, -.2, -1]], [[1, -.4, 1], [1, -.4, -1]], [[1, -.4, 1], [1, -.4, -1]], [[0, 0, 1, 1, .3, 1], [0, 0, 1, 1, .3, -1], [0, 0, -1, 1, .3, 1], [0, 0, -1, 1, .3, -1]]];
+  parts.forEach((part, n) => {
+    const mats = new Map(), inv = (part.updateMatrixWorld(true), part.matrixWorld.clone().invert());
+    (function walk(o) { for (const k of o.children) {
+      if (parts.includes(k) || k === b.gun) continue;
+      if (k.isMesh) {
+        const g = k.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, m = inv.clone().multiply(k.matrixWorld), nm = new THREE.Matrix3().getNormalMatrix(m), v = V(), w = V(), I = g.index, L = I ? I.count : P.count, T = mats.get(k.material) || [];
+        for (let i = 0; i < L; i += 3) T.push([0, 1, 2].map(j => { const q = I ? I.getX(i + j) : i + j; v.fromBufferAttribute(P, q).applyMatrix4(m); w.fromBufferAttribute(N, q).applyMatrix3(nm); return [v.x, v.y, v.z, w.x, w.y, w.z, U ? U.getX(q) : 0, U ? U.getY(q) : 0, C ? C.getX(q) : 1, C ? C.getY(q) : 1, C ? C.getZ(q) : 1]; }));
+        mats.set(k.material, T);
+      } walk(k);
+    } })(part);
+    for (const plan of plans[n]) {
+      const sets = [...mats].map(([m, t]) => { for (let i = 0; i < plan.length; i += 3) t = cut(t, plan[i], plan[i + 1], plan[i + 2]); return [m, t]; }).filter(q => q[1].length); if (!sets.length) continue;
+      const box = new THREE.Box3(), v = V(); for (const [, t] of sets) for (const q of t) for (const a of q) box.expandByPoint(v.set(a[0], a[1], a[2]));
+      const c = box.getCenter(V()), size = box.getSize(V()), o = new THREE.Group(), k = [.45, .5, .74, .74, .52][n];
+      const core = new THREE.BoxGeometry(size.x * k, size.y * (n > 3 ? .8 : n > 1 ? .985 : k), size.z * k).toNonIndexed(), cp = core.attributes.position, cn = core.attributes.normal, meat = []; // carne: rellena el hueco del corte
+      for (let i = 0; i < cp.count; i += 3) meat.push([0, 1, 2].map(j => [cp.getX(i + j) + c.x, cp.getY(i + j) + c.y, cp.getZ(i + j) + c.z, cn.getX(i + j), cn.getY(i + j), cn.getZ(i + j), 0, 0, MEAT.r, MEAT.g, MEAT.b])); core.dispose();
+      const own = sets.find(q => q[0] === painted); if (own) own[1] = own[1].concat(meat); else sets.push([painted, meat]);
+      for (const [m, t] of sets) {
+        const g = new THREE.BufferGeometry(), f = t.flat(), F = (name, a, l) => g.setAttribute(name, new THREE.Float32BufferAttribute(f.flatMap(q => q.slice(a, a + l)), l)); F('position', 0, 3); F('normal', 3, 3); F('uv', 6, 2); if (m === painted) F('color', 8, 3);
+        o.add(new THREE.Mesh(g.translate(-c.x, -c.y, -c.z), m));
+      }
+      b.chunks.push({ o, part, c, r: Math.max(.05, Math.min(size.x, size.y, size.z) * .42), low: n === 2 || n === 3 || (n === 4 && plan[5] < 0), v: V(), w: V() });
+    }
+  });
+  const gun = new THREE.Group(); gun.add(new THREE.Mesh(b.gun.geometry, painted)); b.chunks.push({ o: gun, part: b.gun, c: V(), r: .05, gun: true, v: V(), w: V() });
+  return b.chunks;
+}
+function clearGibs() { for (const q of gibs) scene.remove(q.o); gibs.length = 0; }
+function burst(e, dir) {
+  const b = e.body, mid = V(e.pos.x, e.pos.y + e.h * .55, e.pos.z), m = new THREE.Matrix4(); b.g.visible = true; animate(e, 0); b.g.updateMatrixWorld(true);
+  for (const q of chunksOf(e)) {
+    if (e.boss && q.low) continue; // el resto del jefe queda dentro del camión
+    if (q.gun) q.o.children[0].geometry = b.gun.geometry;
+    m.copy(q.part.matrixWorld).multiply(new THREE.Matrix4().makeTranslation(q.c.x, q.c.y, q.c.z)).decompose(q.o.position, q.o.quaternion, q.o.scale);
+    q.v.copy(q.o.position).sub(mid).normalize().multiplyScalar(rnd(1.6, 3.6)).addScaledVector(dir, rnd(1.5, 4.5)); q.v.y += rnd(1.8, 4.6); q.w.set(rnd(-11, 11), rnd(-11, 11), rnd(-11, 11)); q.t = 0; q.drip = 0; q.rest = false; scene.add(q.o); gibs.push(q);
+  }
+  for (let i = 0; i < 3; i++) blood(mid.clone().add(V(rnd(-.2, .2), rnd(-.4, .4), rnd(-.2, .2))), dir.clone().multiplyScalar(1 + i * .6));
+  b.g.visible = b.shade.visible = false;
+}
+function stepGibs(dt) {
+  for (const q of gibs) {
+    if (q.rest) continue; const p = q.o.position, y = p.y; q.t += dt; q.v.y -= 13 * dt;
+    if (!q.gun && q.t < .8 && (q.drip -= dt) <= 0 && puffs.length < PUFFS) { q.drip = .05; puffs.push({ p: p.clone(), v: q.v.clone().multiplyScalar(.3), c: pick(BLOOD), size: rnd(.018, .04), life: 1.1, max: 1.1, drop: true }); }
+    for (const ax of ['x', 'z']) { const was = p[ax]; p[ax] += q.v[ax] * dt; if (solids.some(s => s.kind !== 'gap' && p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1 && p.y > s.y0 && p.y < s.y1 - .15)) { p[ax] = was; q.v[ax] *= -.35; } }
+    p.y += q.v.y * dt; let floor = 0; for (const s of solids) if (s.kind !== 'gap' && s.y1 > floor && s.y1 <= y + .2 && p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1) floor = s.y1;
+    if (p.y < floor + q.r) { p.y = floor + q.r; q.v.y = q.v.y < -1.4 ? q.v.y * -.32 : 0; q.v.x *= .6; q.v.z *= .6; q.w.multiplyScalar(.5); if (!q.v.y && Math.hypot(q.v.x, q.v.z) < .25) q.rest = true; }
+    const a = q.w.length(); if (a > .01) q.o.quaternion.premultiply(spinQ.setFromAxisAngle(spinA.copy(q.w).divideScalar(a), a * dt));
+  }
+}
+let gibWait = .5; const spinQ = new THREE.Quaternion(), spinA = V();
 function hurt(v, by, dmg, hs, at, dir) {
   if (phase !== 'live') return;
   v.hp -= Math.round(dmg);
@@ -1211,8 +1272,8 @@ function hurt(v, by, dmg, hs, at, dir) {
   if (by === me) { hitA = 1; $('hit').style.transform = hs ? 'scale(1.5)' : ''; sound(hs ? 'head' : 'hit'); }
   if (v.bot && !v.ai.target) { v.ai.last = by.pos.clone(); v.ai.path = []; v.ai.alert = now + 1.5; v.ai.lookAt = by.pos.clone(); }
   if (v.hp > 0) return;
-  blood(at, dir);
-  v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = .001; v.body.g.visible = true; v.fall = v.boss ? -1 : pick([-1, 1]);
+  blood(at, dir); const gore = WEAPONS[by.weapon].scope; if (gore) burst(v, dir);
+  v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = .001; v.body.g.visible = !gore; v.fall = v.boss ? -1 : pick([-1, 1]);
   if (v === me) zoom = 0;
   const n = [0, 1].map(t => ents.filter(e => e.team === t && e.alive).length); if (!n[0]) endRound(1); else if (!n[1]) endRound(0);
 }
@@ -1295,7 +1356,8 @@ function step(dt) {
     if (mine) continue; // el Barrett con apuntado automático ya decidió si dispara
     if (input.fire && (w.auto || input.trigger)) { if (now >= e.next) { tryFire(e); input.trigger = false; if (w.scope) unscope = .12; } } else if (!input.fire) e.shots = 0;
   }
-  stepNade(dt);
+  if (phase === 'ready' && (gibWait -= dt) <= 0) { gibWait = .2; const e = ents.find(q => !q.body.chunks); if (e) chunksOf(e); } // los cortes se calculan antes de empezar, de uno en uno
+  stepNade(dt); stepGibs(dt);
 }
 let unscope = 0, held = 0, relax = 0; // held: la mira la abrió el botón de disparo
 // Apuntado automático: AK y pistola usan la mira mientras disparas; el Barrett apunta al mantener y dispara al soltar
@@ -1534,7 +1596,7 @@ function mapScreen(id) {
 const INTRO = $('intro').textContent;
 for (const id in MAPS) $(id).onclick = () => mapScreen(id);
 $('back').onclick = () => { // desde la pausa abandona la partida
-  if (me) { for (const e of ents) { scene.remove(e.body.g); scene.remove(e.body.shade); } ents = []; me = null; phase = 'menu'; setNight(false); $('hud').hidden = true; $('msg').hidden = false; }
+  if (me) { clearGibs(); for (const e of ents) { scene.remove(e.body.g); scene.remove(e.body.shade); } ents = []; me = null; phase = 'menu'; setNight(false); $('hud').hidden = true; $('msg').hidden = false; }
   screen('home');
 };
 addEventListener('keydown', e => { if (e.code === 'Escape' && !playing && !home.on && !me) screen('home'); });
@@ -1595,5 +1657,5 @@ function frame(t) {
   drawMap(); if (vm.root.visible) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 requestAnimationFrame(frame);
-window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, cfg, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, get squad() { return squad; }, nade, night, setNight }; // para pruebas
+window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, cfg, gibs, hurt, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, get squad() { return squad; }, nade, night, setNight }; // para pruebas
 }
