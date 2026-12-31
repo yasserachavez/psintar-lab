@@ -273,7 +273,8 @@ solid(0, 0, 0, .8, 4.4, .8, 'wood');
   mesh(merge(wood), mat, 0, 0, 0); mesh(merge(leaves), mat, 0, 0, 0);
 }
 
-MAPS.gaza = addMap({ name: 'Gaza', sun: 40, orbit: [27, 15, 31], shot: [17, 21, 32, 0, 0, 2],
+MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su escuadra y lanza una granada por ronda
+  sun: 40, orbit: [27, 15, 31], shot: [17, 21, 32, 0, 0, 2],
   ground: () => 'dirt', lanes: [-20.5, 0, 20.5], mid: x => x || pick([-3.4, 3.4]), push: s => V(rnd(-18, 18), 0, -s * 23), roam: () => V(pick([-20.5, -3.4, 3.4, 20.5]), 0, rnd(-24, 24)) });
 
 // ---------- Mapa 2: carretera mexicana ----------
@@ -620,7 +621,7 @@ const plaidMat = new THREE.MeshLambertMaterial({ map: tex(256, (g, s) => {
   g.fillStyle = 'rgba(0,0,0,.06)'; for (let i = 0; i < s; i += 4) g.fillRect(0, i, s, 1.5);
 }) });
 const uvs = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
-function soldier(team, civil = false, boss = false) { // civil: enemigos vestidos de calle; el jefe va sin casco
+function soldier(team, civil = false, boss = false, chief = false) { // civil: enemigos vestidos de calle; el jefe va sin casco
   const g = new THREE.Group(), ally = !team, street = !ally && civil, skin = flat(SKIN[team]), plaid = [];
   const check = (geo, x, y, z, p) => { let q = plaid.find(o => o.parent === p); if (!q) { q = new THREE.Group(); p.add(q); plaid.push(q); } return mesh(geo, M.white, x, y, z, q); };
   const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : street ? 0x2a4670 : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
@@ -680,7 +681,16 @@ function soldier(team, civil = false, boss = false) { // civil: enemigos vestido
     // Uniforme militar: chaleco con franjas azules y blancas, bolsillos, casco
     tube(gear, .245, .29, .42, .27, up); tube(pants, .28, .28, .05, .0, up);
     for (const [y, m] of [[.2, blue], [.245, white], [.29, blue]]) tube(m, .287 - y * .03, .29 - y * .03, .045, y, up);
-    for (const x of [-.15, 0, .15]) box(gear, .11, .11, .06, x, .1, -.215, up);
+    if (!chief) for (const x of [-.15, 0, .15]) box(gear, .11, .11, .06, x, .1, -.215, up);
+    else { // El jefe: chaleco cargado de explosivos por delante, a los costados y en la mochila
+      const red = flat(0xd0261c), tape = flat(0x17171a), clay = flat(0xd9c48f), brass = flat(0xc9a13c), wire = [0xf2c21a, 0xf4f4f6, 0x2a78e0].map(c => flat(c)), olive = flat(0x4d5a2c);
+      const stick = (x, y, z, ry = 0) => { const q = mesh(new THREE.CylinderGeometry(.029, .029, .2, 10), red, x, y, z, up); q.rotation.y = ry; mesh(new THREE.CylinderGeometry(.03, .03, .022, 10), tape, x, y + .045, z, up); mesh(new THREE.CylinderGeometry(.03, .03, .022, 10), tape, x, y - .055, z, up); mesh(new THREE.CylinderGeometry(.01, .01, .035, 6), brass, x, y + .115, z, up); };
+      for (let i = 0; i < 9; i++) { const a = (i - 4) * .34; if (i !== 4) stick(Math.sin(a) * .315, .13, -Math.cos(a) * .25); }
+      box(clay, .1, .15, .05, 0, .13, -.245, up); box(tape, .106, .02, .056, 0, .17, -.245, up); box(tape, .106, .02, .056, 0, .09, -.245, up); box(tape, .06, .04, .02, 0, .13, -.275, up); box(red, .016, .016, .012, .014, .13, -.288, up); // carga con detonador
+      wire.forEach((m, i) => { for (const s of [-1, 1]) { const c = new THREE.CatmullRomCurve3([V(s * .02, .15 + i * .012, -.28), V(s * .09, .265 + i * .022, -.275), V(s * .2, .25 + i * .015, -.225), V(s * .28, .235, -.12)]); mesh(new THREE.TubeGeometry(c, 10, .0065, 5), m, 0, 0, 0, up); } });
+      for (const s of [-1, 1]) { const q = mesh(new THREE.SphereGeometry(.045, 10, 8), olive, s * .165, .41, -.185, up); q.scale.y = 1.3; box(brass, .02, .03, .02, s * .165, .475, -.185, up); box(tape, .012, .07, .02, s * .19, .45, -.195, up); } // granadas en los tirantes
+      for (let i = 0; i < 4; i++) { const q = mesh(new THREE.CylinderGeometry(.034, .034, .3, 10), red, (i - 1.5) * .07, .35, .325, up); mesh(new THREE.CylinderGeometry(.011, .011, .04, 6), brass, q.position.x, .52, .325, up); } box(tape, .3, .035, .075, 0, .42, .325, up); box(tape, .3, .035, .075, 0, .28, .325, up);
+    }
     for (const s of [-1, 1]) box(gear, .07, .06, .3, s * .15, .5, 0, up);
     const disc = mesh(new THREE.CircleGeometry(.075, 20), blue, 0, .395, -.196, up); disc.rotation.y = Math.PI;
     const mark = mesh(rose(.066), white, 0, .395, -.2, up); mark.rotation.y = Math.PI;
@@ -783,12 +793,14 @@ function sound(k, e, vol = 1) {
   let dest = out;
   if (e && e !== me) {
     const dx = e.pos.x - camera.position.x, dz = e.pos.z - camera.position.z, d = Math.hypot(dx, dz), g = AC.createGain(), p = AC.createStereoPanner();
-    g.gain.value = vol * (/ak|sniper|pistol/.test(k) ? 1 / (1 + d * .09) : Math.max(0, 1 - d / 20) * 1.3); if (g.gain.value < .01) return;
+    g.gain.value = vol * (/ak|sniper|pistol|blast/.test(k) ? 1 / (1 + d * .09) : Math.max(0, 1 - d / 20) * 1.3); if (g.gain.value < .01) return;
     p.pan.value = clamp((dx * Math.cos(camera.rotation.y) - dz * Math.sin(camera.rotation.y)) / (d + 1), -.9, .9); g.connect(p); p.connect(out); dest = g;
   }
   switch (k) {
     case 'ak': hiss(dest, 'lowpass', 5200, .17, .75, 0, 500); tone(dest, 'triangle', 190, 48, .12, .7); break;
     case 'sniper': hiss(dest, 'lowpass', 7000, .6, 1, 0, 180); tone(dest, 'triangle', 150, 30, .3, 1); tone(dest, 'sine', 70, 24, .5, .8); hiss(dest, 'bandpass', 2300, .05, .22, .12); break;
+    case 'blast': hiss(dest, 'lowpass', 3200, 1.1, 1.3, 0, 90); tone(dest, 'sine', 95, 22, .8, 1.2); hiss(dest, 'bandpass', 900, .4, .4, .1); break;
+    case 'beep': tone(dest, 'square', 1700, 1700, .05, .16); break;
     case 'pistol': hiss(dest, 'lowpass', 6500, .11, .55, 0, 900); tone(dest, 'triangle', 280, 80, .08, .5); break;
     case 'step': hiss(dest, 'lowpass', 900, .07, .22 * vol, 0, 250); hiss(dest, 'bandpass', 1900, .03, .06); break;
     case 'jump': hiss(dest, 'bandpass', 700, .1, .12); break;
@@ -882,15 +894,15 @@ let ents = [], me = null, phase = 'menu', phaseT = 0, now = 0, score = [0, 0], s
 const input = { x: 0, z: 0, jump: false, crouch: false, fire: false, aim: false, trigger: false };
 const keys = {};
 const NAMES = [['Nilo'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
-function newEnt(team, name, bot, boss = false) {
-  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, body: soldier(team, cur.street, boss), ai: {} };
+function newEnt(team, name, bot, boss = false, chief = false) {
+  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, chief, nades: 0, toss: 0, body: soldier(team, cur.street, boss, chief), ai: {} };
 }
 function newMatch() {
   if (ents.length) for (const e of ents) e.kills = e.deaths = 0; // se reutilizan los personajes
   else {
     ents = [me = newEnt(0, 'J1', false)];
     for (let i = 1; i < SIZES[0]; i++) ents.push(newEnt(0, NAMES[0][i - 1], true));
-    for (let i = 0; i < SIZES[1]; i++) { const boss = !!cur.boss && i === SIZES[1] - 1; ents.push(newEnt(1, boss ? 'Jefe' : NAMES[1][i], true, boss)); }
+    for (let i = 0; i < SIZES[1]; i++) { const last = i === SIZES[1] - 1, boss = last && !!cur.boss, chief = last && !!cur.chief; ents.push(newEnt(1, boss || chief ? 'Jefe' : NAMES[1][i], true, boss, chief)); }
   }
   score = [0, 0]; swapped = false; newRound();
 }
@@ -904,8 +916,10 @@ function newRound() {
     e.weapon = e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon;
     e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0 };
     if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'sniper'; e.ammo.sniper.mag = magOf(e); } // doble vida y siempre con Barrett
+    if (e.chief) { e.hp = 200; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: doble vida y una granada
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
+  nade.on = nade.m.visible = false;
   zoom = 0; vm.swap = 1; input.trigger = false;
   phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, 'Prepárate'); board(false);
 }
@@ -923,6 +937,46 @@ function say(a, b = '', t = 0) { $('msg').children[0].textContent = a; $('msg').
 let zoom = 0;
 const fovNow = () => { const w = WEAPONS[me.weapon]; return zoom && me.alive ? w.zoom[zoom - 1] : 75; };
 function setWeapon(id) { if (!me?.alive || me.weapon === id) return; vm.prev = me.weapon; me.weapon = id; me.reload = 0; me.next = now + .45; zoom = 0; vm.swap = 1; giveGun(me); sound('in'); }
+// ---------- Granada del jefe de Gaza: rebota, parpadea y pita antes de estallar. Los muros y sacos protegen
+const nade = { on: false, p: V(), v: V(), t: 0, by: null, beep: 0, m: new THREE.Group() }, NADE_G = 13, NADE_R = 6;
+{
+  const o = new THREE.MeshStandardMaterial({ color: 0x4d5a2c, roughness: .7 }), k = new THREE.MeshStandardMaterial({ color: 0x1b1b1e }), b = mesh(new THREE.SphereGeometry(.075, 12, 9), o, 0, 0, 0, nade.m); b.scale.y = 1.3;
+  mesh(new THREE.CylinderGeometry(.03, .035, .05, 8), k, 0, .11, 0, nade.m); mesh(new THREE.BoxGeometry(.02, .12, .03), k, .06, .07, 0, nade.m);
+  nade.led = mesh(new THREE.SphereGeometry(.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2010, toneMapped: false }), 0, .15, 0, nade.m); nade.m.visible = false; scene.add(nade.m);
+}
+const inSolid = (x, y, z) => solids.some(q => q.kind !== 'gap' && x > q.x0 - .08 && x < q.x1 + .08 && y > q.y0 - .08 && y < q.y1 + .08 && z > q.z0 - .08 && z < q.z1 + .08);
+function moveNade(p, v, dt) { // un paso con rebotes; sirve igual para lanzar que para prever dónde cae
+  v.y -= NADE_G * dt; let hit = false;
+  for (const k of ['x', 'z', 'y']) { const was = p[k]; p[k] += v[k] * dt; if (inSolid(p.x, p.y, p.z) || p.y < .1) { p[k] = was; const s = Math.abs(v[k]); v[k] *= -.35; if (k === 'y') { v.x *= .6; v.z *= .6; if (s < 1.2) v.y = 0; } hit = hit || s > 1.5; } }
+  return hit;
+}
+function planNade(e, goal) { // busca un arco que de verdad caiga cerca; si un muro lo impide, no la tira
+  const from = V(e.pos.x, e.pos.y + 1.75, e.pos.z), dx = goal.x - from.x, dz = goal.z - from.z, d = Math.hypot(dx, dz);
+  for (const T of [d / 15 + .25, d / 11 + .4, d / 8 + .5]) {
+    const v = V(dx / T, (goal.y + .1 - from.y) / T + NADE_G * T / 2, dz / T), p = from.clone(), w = v.clone();
+    for (let t = 0; t < T + .9; t += 1 / 60) moveNade(p, w, 1 / 60);
+    if (Math.hypot(p.x - goal.x, p.z - goal.z) < 3.2) return { v, T };
+  }
+  return null;
+}
+function throwNade(e, plan) {
+  e.nades--; nade.on = nade.m.visible = true; nade.by = e; nade.p.set(e.pos.x, e.pos.y + 1.75, e.pos.z); nade.v.copy(plan.v); nade.t = plan.T + 1.1; nade.beep = 0; sound('jump', e);
+}
+function stepNade(dt) {
+  if (!nade.on) return;
+  if (moveNade(nade.p, nade.v, dt)) sound('dry', { pos: nade.p });
+  nade.m.position.copy(nade.p); nade.m.rotation.x += nade.v.length() * dt; nade.m.rotation.z += nade.v.x * dt;
+  if ((nade.beep -= dt) <= 0) { nade.beep = nade.t < .8 ? .11 : .28; nade.led.visible = !nade.led.visible; if (nade.led.visible) sound('beep', { pos: nade.p }); }
+  if ((nade.t -= dt) > 0) return;
+  nade.on = nade.m.visible = false; const at = nade.p.clone(); at.y += .25;
+  for (let i = 0; i < 5; i++) boom(at.clone().add(V(rnd(-.7, .7), rnd(0, .8), rnd(-.7, .7))), V(0, 1, 0), 1.5);
+  puff(at, V(0, 1, 0), 0x8d6a45, 14, .09); sound('blast', { pos: at }); flashLight.position.copy(at); flashLight.intensity = 60; flashLight.color.setHex(0xffb030);
+  const shake = me.pos.distanceTo(at); if (shake < 16) me.punch += .05 * (1 - shake / 16);
+  for (const t of ents) {
+    if (!t.alive || t.team === nade.by.team) continue; const c = V(t.pos.x, t.pos.y + t.h * .6, t.pos.z), d = c.distanceTo(at);
+    if (d < NADE_R && (sees(at, c) || sees(at, V(t.pos.x, t.pos.y + t.h - .1, t.pos.z)))) hurt(t, nade.by, 135 * (1 - d / NADE_R) * (t === me ? LEVELS[cfg.diff].dmg : 1), false, c, c.clone().sub(at).normalize());
+  }
+}
 const magOf = e => WEAPONS[e.weapon].mag + (e.boss ? 2 : 0); // el jefe carga 2 balas más: 7
 function reload(e) { const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (e.reload || a.mag === magOf(e) || !a.res || !e.alive) return; e.reload = w.reload; if (e === me) zoom = 0; sound('out', e); }
 function tryFire(e) {
@@ -985,7 +1039,12 @@ function bot(e, dt) {
     }
     if (best && best !== a.target) { a.react = now + L.react * rnd(.7, 1.4); a.ex = rnd(-1, 1) * L.err * 2.2; a.ey = rnd(-1, 1) * L.err; a.head = Math.random() < .12 + cfg.diff * .12; }
     if (a.target && !best) { a.path = []; }
-    a.target = best; if (best) { a.seen = now; a.last = best.pos.clone(); }
+    a.target = best; if (best) { a.seen = now; a.last = best.pos.clone(); a.spot = a.last; }
+  }
+  if (e.toss > 0) { // brazo atrás y suelta
+    const was = e.toss; e.toss -= dt; if (was > .3 && e.toss <= .3) throwNade(e, a.plan);
+  } else if (e.nades && a.spot && phaseT < ROUND - 3 && now - a.seen < 4 && now > (a.nadeT || 0) && !e.reload) {
+    a.nadeT = now + .3; const d = a.spot.distanceTo(e.pos); if (d > 7 && d < 26 && (a.plan = planNade(e, a.spot))) { e.toss = .7; e.next = Math.max(e.next, now + .8); }
   }
   let wx = 0, wz = 0, duck = false, ty = e.yaw, tp = 0, speed = w.speed * .9;
   if (a.target?.alive) {
@@ -1036,6 +1095,7 @@ function step(dt) {
     physics(e, (c * input.x + s * input.z) / l, (-s * input.x + c * input.z) / l, w.speed * (zoom ? .6 : 1), input.jump, input.crouch, dt);
     if (input.fire && (w.auto || input.trigger)) { if (now >= e.next) { tryFire(e); input.trigger = false; if (w.scope) unscope = .12; } } else if (!input.fire) e.shots = 0;
   }
+  stepNade(dt);
 }
 let unscope = 0;
 function animate(e, dt) {
@@ -1047,7 +1107,7 @@ function animate(e, dt) {
   const sp = Math.hypot(e.vel.x, e.vel.z), sw = Math.sin(e.stride / 2.1 * Math.PI) * Math.min(1, sp / 3); e.foot = e.foot || 1; if (e.stride < e.lastS) e.foot *= -1; e.lastS = e.stride;
   const dk = (1.6 - e.eye) / .52;
   b.legs.forEach((l, i) => { l.rotation.x = (i ? 1 : -1) * (sw * .7 * e.foot + dk * .75); l.scale.y = 1 - dk * .4; l.position.y = .84 - dk * .36; });
-  b.up.position.y = .82 - dk * .5; b.arms.rotation.x = e.pitch - (e.reload ? .5 : 0); b.head.rotation.x = e.pitch * .7;
+  b.up.position.y = .82 - dk * .5; b.arms.rotation.x = e.pitch - (e.reload ? .5 : 0) + (e.toss > 0 ? (e.toss > .3 ? (.7 - e.toss) * 4 : e.toss * 5.3) : 0); b.head.rotation.x = e.pitch * .7;
 }
 
 // ---------- Cámara y arma en mano ----------
@@ -1298,5 +1358,5 @@ function frame(t) {
   drawMap(); if (vm.root.visible) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 requestAnimationFrame(frame);
-window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; } }; // para pruebas
+window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, nade }; // para pruebas
 }
