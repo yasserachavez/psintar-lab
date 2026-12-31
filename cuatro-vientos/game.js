@@ -118,13 +118,16 @@ for (const s of [-1, 1]) {
 }
 // Cuatro bloques iguales, centrados y simétricos: entre ellos queda una cruz recta
 const BX = 10.75, BZ = 11.25, BW = 12.5, BD = 13.5; // centro y medidas de cada bloque
-for (const x of [-1, 1]) for (const z of [-1, 1]) block(x * BX, 0, z * BZ, BW, 4.6, BD, M.concrete, 4);
-// Plataforma central, con un escalón a cada lado para subir
-block(0, 0, 0, 4.4, 1.9, 4.4, M.concrete, 4);
+// La esquina interior de cada uno es una terraza baja (1,1 m): se sube de un salto y domina el cruce
+const TER = 3.6, IX = BX - BW / 2, IZ = BZ - BD / 2;
+for (const x of [-1, 1]) for (const z of [-1, 1]) {
+  block(x * (BX + TER / 2), 0, z * BZ, BW - TER, 4.6, BD, M.concrete, 4);
+  block(x * (IX + TER / 2), 0, z * (BZ + TER / 2), TER, 4.6, BD - TER, M.concrete, 4);
+  block(x * (IX + TER / 2), 0, z * (IZ + TER / 2), TER, 1.1, TER, M.cover, 4);
+}
 const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover, 4);
 for (const s of [-1, 1]) {
-  cover(s * 2.8, 0, 1.2, 1.8, .95);
-  cover(s * -3.2, s * 10, 1.35, 1.35, 1.35); cover(s * 2.4, s * 15, 2.8, .6, 1.1);
+  cover(s * -3.2, s * 10, 1.35, 1.35, 1.35); cover(0, s * 15, 3, .6, 2.3); // pantalla alta: evita tiros de base a base
   cover(s * 12, s * -3.2, 1.35, 1.35, 1.35); cover(s * 8.5, s * 2.2, .6, 2.6, 1.1);
   cover(s * 22.6, s * 7.5, 1.5, 1.5, 1.5); cover(s * 19.4, s * -9, 3.2, .6, 1.1);
   cover(s * -10.75, s * 21.5, 4, .7, 1.1); cover(s * 10.75, s * 21.5, 4, .7, 1.1);
