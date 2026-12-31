@@ -598,14 +598,12 @@ function soldier(team, civil = false) { // civil: enemigos vestidos de calle
     const cowl = mesh(new THREE.TorusGeometry(.15, .065, 8, 18), M.white, 0, .57, -.01, scarfB); cowl.rotation.x = 1.5;
     const drape = mesh(new THREE.ConeGeometry(.2, .3, 4, 1), M.white, 0, .41, -.12, scarfB); drape.rotation.set(Math.PI, 0, 0); drape.scale.z = .5;
   } else if (street) {
-    // Camisa a cuadros con cuello y botones, cinturón, y medalla de cuero lisa con cordón verde
-    const navy = flat(0x1f2a4a), tan = flat(0xa9683a), gold = flat(0xd9b45a), cord = flat(0x12805c), hair = flat(0x1d1512), cream = flat(0xe9dcc0);
+    // Camisa a cuadros con cuello y botones, y cinturón
+    const navy = flat(0x1f2a4a), tan = flat(0xa9683a), gold = flat(0xd9b45a), hair = flat(0x1d1512), cream = flat(0xe9dcc0);
     check(uvs(new THREE.CylinderGeometry(.2, .255, .6, 14), 3, 1.25), 0, .3, 0, up).scale.z = .75;
     tube(tan, .262, .262, .085, .0, up); tube(navy, .266, .266, .05, .0, up); box(gold, .085, .075, .02, 0, 0, -.203, up); box(tan, .05, .042, .024, 0, 0, -.204, up);
     box(flat(0xb98f58), .035, .5, .012, 0, .31, -.176, up).rotation.x = -.07; for (let i = 0; i < 5; i++) box(cream, .014, .014, .012, 0, .12 + i * .095, -.193 + i * .0068, up);
     for (const s of [-1, 1]) { const c = check(uvs(new THREE.BoxGeometry(.12, .075, .03), .5, .3), s * .062, .575, -.115, up); c.rotation.set(-.35, s * .35, s * .45); }
-    for (const s of [-1, 1]) { const a = V(s * .085, .56, -.13), b = V(s * .012, .345, -.2), q = mesh(new THREE.CylinderGeometry(.009, .009, a.distanceTo(b), 6), cord, 0, 0, 0, up); q.position.copy(a).add(b).multiplyScalar(.5); q.quaternion.setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize()); }
-    const med = (m, r, z) => { const q = mesh(new THREE.CylinderGeometry(r, r, .014, 16), m, 0, .3, z, up); q.rotation.x = Math.PI / 2; q.scale.z = 1.2; }; med(M.dark, .05, -.2); med(cord, .031, -.205);
     // Cabeza: pelo corto con flequillo recto bajo el casco
     mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); box(skin, .03, .04, .03, 0, -.005, -.17, head); box(flat(0x9c5a48), .055, .012, .01, 0, -.075, -.152, head);
     for (const s of [-1, 1]) { box(skin, .025, .055, .04, s * .15, .0, 0, head); box(hair, .03, .02, .012, s * .05, .058, -.163, head); }
