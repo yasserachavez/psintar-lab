@@ -143,8 +143,8 @@ function block(x, y, z, w, h, d, mat, tile, kind = 'stone') {
 
 // --- Suelo, horizonte y cielo
 {
-  T.floor.repeat.set(125, 125);
-  const g = mesh(new THREE.PlaneGeometry(500, 500), M.floor, 0, 0, 0); g.rotation.x = -Math.PI / 2; g.castShadow = false;
+  T.floor.repeat.set(300, 300);
+  const g = mesh(new THREE.PlaneGeometry(1200, 1200), M.floor, 0, 0, 0); g.rotation.x = -Math.PI / 2; g.castShadow = false;
   // Cielo: sky.png es una panorámica 360x180, se puede cambiar por otra. Mientras carga, azul liso
   scene.background = new THREE.Color(0x6fb0ea);
   fetch('sky.png').then(q => q.ok ? q.blob() : Promise.reject()).then(b => new THREE.TextureLoader().load(URL.createObjectURL(b), t => {
@@ -366,7 +366,7 @@ function clearWalk(a, b) {
 }
 
 // ---------- Modelos ----------
-function gunModel(id) {
+function gunModel(id, open = false) { // open: bípode desplegado, para la portada
   const g = new THREE.Group(), wood = flat(0xa4562a, { roughness: .5 }), steel = flat(0x35333f, { metalness: .6, roughness: .38 }), poly = flat(0x2b7f7c), sight = flat(0xff1010, { emissive: 0x900000 }), edge = flat(0x6d6a7a, { metalness: .6, roughness: .35 });
   const b = (m, w, h, d, x, y, z, rx = 0, p = g) => { const q = mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, p); q.rotation.x = rx; return q; };
   const c = (m, r, l, x, y, z, r2 = r) => { const q = mesh(new THREE.CylinderGeometry(r2, r, l, 12), m, x, y, z, g); q.rotation.x = -Math.PI / 2; return q; };
@@ -388,7 +388,9 @@ function gunModel(id) {
     c(k1, .021, .03, 0, .045, -.87); for (const [z, w] of [[-.9, .085], [-.95, .075]]) { const q = b(k1, w, .036, .026, 0, .045, z); q.rotation.y = 0; for (const s of [-1, 1]) { const a = b(k0, .034, .034, .014, s * w * .42, .045, z + .016); a.rotation.y = s * .6; } } b(k1, .03, .032, .1, 0, .045, -.925); // freno de boca en flecha
     b(k1, .044, .075, .16, 0, .005, .27); b(k0, .05, .115, .03, 0, -.005, .36); b(k2, .03, .02, .13, 0, .06, .25); b(k0, .016, .07, .016, 0, -.065, .3); // culata
     b(k0, .036, .1, .046, 0, -.075, .09, .3); b(k2, .012, .008, .075, 0, -.05, .035); b(k2, .012, .03, .008, 0, -.036, -.002); // empuñadura y guardamonte
-    for (const s of [-1, 1]) { const l = b(k2, .012, .012, .26, s * .03, -.02, -.44, .06); l.rotation.y = s * .05; b(k0, .02, .02, .03, s * .037, -.012, -.57); } b(k1, .07, .024, .03, 0, -.01, -.315); // bípode plegado
+    if (open) for (const s of [-1, 1]) { const l = b(k2, .013, .235, .013, s * .053, -.125, -.325); l.rotation.set(.08, 0, s * .3); b(k0, .034, .014, .034, s * .088, -.236, -.335); }
+    else for (const s of [-1, 1]) { const l = b(k2, .012, .012, .26, s * .03, -.02, -.44, .06); l.rotation.y = s * .05; b(k0, .02, .02, .03, s * .037, -.012, -.57); }
+    b(k1, .07, .024, .03, 0, -.01, -.315); // bípode plegado
     c(k0, .017, .2, 0, .128, -.06); c(k0, .027, .09, 0, .128, -.2, .029); c(k0, .022, .06, 0, .128, .06, .019); c(lens, .024, .004, 0, .128, -.246); c(k2, .0225, .006, 0, .128, .03); c(k2, .02, .02, 0, .128, -.06); b(k2, .017, .024, .02, 0, .152, -.06); b(k2, .024, .017, .02, .018, .128, -.06); for (const z of [-.12, .01]) b(k1, .018, .034, .022, 0, .102, z); // mira
     const bolt = b(k2, .05, .014, .016, .05, .05, .06); mesh(new THREE.SphereGeometry(.013, 8, 6), k2, .026, 0, 0, bolt); g.userData.bolt = bolt;
     b(k1, .038, .11, .1, 0, -.075, -.07, .06, mag); b(k2, .042, .014, .106, 0, -.13, -.067, .06, mag); g.userData.muzzle = V(0, .045, -.98);
@@ -898,7 +900,88 @@ if (isTouch) {
   T0.addEventListener('pointerup', up); T0.addEventListener('pointercancel', up);
 }
 
+// ---------- Portada ----------
+// Escena propia sobre blanco: las letras caen, agrietan el piso y el Barrett se apoya en ellas como en un saco de arena
+const home = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(26, 1, .1, 200), t: 0, on: true, end: 2.3 };
+{
+  const s = home.scene, W = 7.75; s.background = new THREE.Color(0xffffff);
+  s.add(new THREE.HemisphereLight(0xffffff, 0xd9d9dc, 2.3));
+  const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(-6, 11, 8); key.castShadow = true; key.shadow.mapSize.setScalar(isTouch ? 1024 : 2048);
+  Object.assign(key.shadow.camera, { left: -9, right: 9, top: 8, bottom: -8, near: 1, far: 34 }); key.shadow.bias = -.0005; key.shadow.normalBias = .03; s.add(key);
+  const floor = mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({ opacity: .3 }), 0, 0, 0, s, false); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+  const poly = pts => { const q = new THREE.Shape(); pts.forEach(([x, y], i) => q[i ? 'lineTo' : 'moveTo'](x, y)); return q; };
+  const GLYPHS = [
+    [0, [[0, 2.6], [1.55, 2.6], [1.8, 2.35], [1.8, 1.3], [1.55, 1.05], [.58, 1.05], [.58, .55], [1.8, .55], [1.8, 0], [0, 0], [0, 1.35], [.25, 1.6], [1.22, 1.6], [1.22, 2.05], [0, 2.05]]],
+    [2.03, [[0, 1.9], [.58, 1.9], [.85, .75], [1.12, 1.9], [1.7, 1.9], [1.15, 0], [.55, 0]]],
+    [3.98, [[.2, 1.9], [1.5, 1.9], [1.5, 1.44], [.5, 1.44], [.5, 1.18], [1.3, 1.18], [1.5, .98], [1.5, .2], [1.3, 0], [0, 0], [0, .46], [1, .46], [1, .72], [.2, .72], [0, .92], [0, 1.7]]],
+    [5.78, [[0, 2.6], [.56, 2.6], [.56, 1.35], [1.1, 1.35], [1.1, 2.6], [1.66, 2.6], [1.66, 1.35], [1.9, 1.35], [1.9, .85], [1.66, .85], [1.66, 0], [1.1, 0], [1.1, .85], [.2, .85], [0, 1.05]]],
+  ];
+  const stone = new THREE.MeshLambertMaterial({ map: T.wall, color: 0xb4b4b8 }), SINK = -.14;
+  home.letters = GLYPHS.map(([x, pts], i) => {
+    const g = new THREE.ExtrudeGeometry(poly(pts), { depth: 1.1, bevelEnabled: true, bevelSize: .035, bevelThickness: .035, bevelSegments: 1 }), uv = g.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) / 3.7 + .1 + i * .23, uv.getY(k) / 3.7 + .12);
+    const m = mesh(g.translate(0, 0, -.55), stone, x - W / 2, SINK, 0, s); m.rotation.z = [0, .035, 0, -.03][i]; return m;
+  });
+  // Piso roto: hueco oscuro, grietas que se afinan y se ramifican, y losas levantadas
+  const pos = [], quad = (a, b, w0, w1) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, P = (q, w) => [q[0] + nx * w, 0, q[1] + nz * w], A = P(a, w0), B = P(a, -w0), C = P(b, w1), D = P(b, -w1); pos.push(...A, ...C, ...B, ...B, ...C, ...D); };
+  const crack = (x, z, a, n, w) => { let v = a; for (let k = n; k > 0; k--) { v = a + rnd(-.75, .75); const l = rnd(.22, .6), q = [x + Math.cos(v) * l, z + Math.sin(v) * l], w1 = w * (k - 1) / k; quad([x, z], q, w, w1); if (k > 2 && Math.random() < .42) crack(q[0], q[1], a + pick([-1, 1]) * rnd(.5, 1.1), Math.ceil(k * .6), w1 * .7); [x, z] = q; w = w1; } };
+  const edge = u => { const a = u * Math.PI * 2; return [clamp(Math.cos(a) * 5.2, -W / 2 - .3, W / 2 + .3), clamp(Math.sin(a) * 1.7, -.85, .85)]; }; // contorno del título
+  for (let i = 0; i < 40; i++) { const [x, z] = edge((i + rnd(.8)) / 40); crack(x * .97, z * .8, Math.atan2(z * 2.6, x * .55 + rnd(-.6, .6)), 5 + Math.floor(rnd(6)), rnd(.035, .1)); }
+  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  home.cracks = mesh(cg, new THREE.MeshBasicMaterial({ color: 0x242427, side: THREE.DoubleSide, toneMapped: false }), 0, .004, 0, s, false);
+  const pit = new THREE.Shape(); for (let i = 0; i < 46; i++) { const [x, z] = edge(i / 46), k = rnd(.98, 1.1); pit[i ? 'lineTo' : 'moveTo'](x * (1 + (k - 1) * .5), z * k); }
+  home.pit = mesh(new THREE.ShapeGeometry(pit).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x37373b, side: THREE.DoubleSide, toneMapped: false }), 0, .006, 0, s, false);
+  const slabM = new THREE.MeshLambertMaterial({ color: 0xffffff }); home.slabs = [];
+  for (let i = 0; i < 34; i++) {
+    const [x, z] = edge((i + rnd(-.25, .25)) / 34), n = 4 + Math.floor(rnd(3)), q = rnd(.22, .5), a0 = rnd(6), pts = Array.from({ length: n }, (_, k) => { const a = a0 + k / n * 6.283 + rnd(-.25, .25), d = q * rnd(.7, 1.15); return [Math.cos(a) * d * 1.25, Math.sin(a) * d]; });
+    const g = new THREE.ExtrudeGeometry(poly(pts), { depth: .1, bevelEnabled: false }).rotateX(-Math.PI / 2), m = mesh(g, slabM, x * 1.03, 0, z * 1.12, s);
+    home.slabs.push({ m, rx: (z > 0 ? -1 : 1) * rnd(.12, .42), rz: (x > 0 ? 1 : -1) * rnd(0, .22) * (Math.abs(x) > W / 2 ? 1.8 : 1), y: rnd(-.02, .07) });
+  }
+  // Barrett: la culata descansa en el «2» y el bípode en la «s», que es más baja
+  const gun = gunModel('sniper', true), K = 5; bake(gun, [], new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .15 })).castShadow = true;
+  gun.scale.setScalar(K); gun.rotation.y = -Math.PI / 2; home.gun = gun; s.add(gun); home.gunY = 1.9 + SINK + .035 + .243 * K;
+  gun.position.set(GLYPHS[2][0] - W / 2 + .8 - .335 * K, home.gunY, 0);
+  home.pose = t => {
+    const land = (d, l) => { const q = clamp((t - d) / l, 0, 1); return 1 - q * q; }; // caída: 1 arriba, 0 en su sitio
+    home.letters.forEach((m, i) => { m.position.y = SINK + land(i * .13, .42) * 9; });
+    const q = clamp((t - .42) / .75, 0, 1), k = 1 - (1 - q) ** 3; home.cracks.visible = home.pit.visible = k > 0; home.cracks.scale.set(.45 + k * .55, 1, .2 + k * .8); home.pit.scale.set(.9 + k * .1, 1, .6 + k * .4);
+    for (const { m, rx, rz, y } of home.slabs) { m.visible = k > 0; m.rotation.x = rx * k; m.rotation.z = rz * k; m.position.y = -.1 + (y + .06) * k; }
+    const f = land(1.05, .5), b = t > 1.55 ? Math.sin((t - 1.55) * 16) * Math.exp((1.55 - t) * 7) : 0; gun.position.y = home.gunY + f * 7 + Math.abs(b) * .14; gun.rotation.z = f * .3 + b * .03;
+    home.shake = t > .4 && t < 1.2 ? Math.sin(t * 70) * .05 * (1.2 - t) : 0;
+  };
+  home.fit = () => { // el título ocupa el hueco que deja la tarjeta del mapa
+    const w = innerWidth, h = innerHeight, side = w > h * 1.05, c = $('maps').getBoundingClientRect(), bw = side ? (c.left || w) : w, bh = side ? h : (c.top || h);
+    const cam = home.cam; cam.aspect = w / h; cam.setViewOffset(w, h, (w - bw) / 2, (h - bh) / 2, w, h);
+    const tan = Math.tan(cam.fov * Math.PI / 360), dist = Math.max(9.9 / 2 / tan / (bw / h), 5.6 / 2 / tan / (bh / h)); home.dist = dist + .6;
+  };
+  home.draw = () => {
+    const d = home.dist, a = .3; home.cam.position.set(home.shake - d * .16, 1.55 + Math.sin(a) * d + home.shake, Math.cos(a) * d); home.cam.lookAt(home.shake, 1.55, 0);
+    renderer.shadowMap.needsUpdate = true; renderer.clear(); renderer.render(s, home.cam);
+  };
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) home.t = home.end;
+}
+let baked = false; // las sombras del mapa se calculan la primera vez que se dibuja
+function drawMap() { if (!baked) { baked = true; renderer.shadowMap.needsUpdate = true; } renderer.clear(); renderer.render(scene, camera); }
+// Miniatura de la tarjeta: una vista real del mapa
+function thumb() {
+  const c = $('shot'), g = c.getContext('2d'), w = innerWidth, h = innerHeight, k = c.width / c.height;
+  camera.aspect = w / h; camera.fov = w / h > k ? 46 : clamp(46 * k * h / w, 46, 110); camera.position.set(17, 21, 32); camera.lookAt(0, 0, 2); camera.updateProjectionMatrix(); drawMap();
+  const r = renderer.domElement, sw = Math.min(r.width, r.height * k), sh = sw / k; g.drawImage(r, (r.width - sw) / 2, (r.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+}
+
 // ---------- Menú ----------
+function screen(id) { // 'home' portada, 'setup' pantalla del mapa o pausa
+  home.on = id === 'home'; $('home').hidden = !home.on; $('setup').hidden = home.on; $('menu').classList.toggle('white', home.on); $('menu').scrollTop = 0; dirty = 2;
+  if (home.on) home.fit();
+}
+function mapScreen() { $('title').textContent = 'Gaza'; $('intro').textContent = INTRO; $('play').textContent = 'Jugar'; $('restart').hidden = true; $('back').textContent = 'Volver'; screen('setup'); }
+const INTRO = $('intro').textContent;
+$('gaza').onclick = mapScreen;
+$('back').onclick = () => { // desde la pausa abandona la partida
+  if (me) { for (const e of ents) { scene.remove(e.body.g); scene.remove(e.body.shade); } ents = []; me = null; phase = 'menu'; $('hud').hidden = true; $('msg').hidden = false; }
+  screen('home');
+};
+addEventListener('keydown', e => { if (e.code === 'Escape' && !playing && !home.on && !me) screen('home'); });
 function seg(id, get, set) { const b = [...$(id).children], draw = () => b.forEach((x, i) => x.setAttribute('aria-pressed', i === get())); b.forEach((x, i) => x.onclick = () => { set(i); save(); draw(); }); draw(); }
 seg('diff', () => cfg.diff, i => { cfg.diff = i; });
 for (const k of ['sens', 'vol']) { $(k).value = cfg[k]; $(k).oninput = e => { cfg[k] = +e.target.value; save(); if (out) out.gain.value = cfg.vol; }; }
@@ -907,7 +990,7 @@ function play(fresh) {
   if (fresh || !me) newMatch(); lock();
 }
 function pause() {
-  playing = false; $('pause').hidden = true; dirty = 2; input.fire = false; zoom = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa';
+  playing = false; $('pause').hidden = true; dirty = 2; input.fire = false; zoom = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa'; $('back').textContent = 'Salir al inicio'; screen('setup');
   $('intro').textContent = `Aliados ${score[0]}, Enemigos ${score[1]}.`;
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -917,8 +1000,8 @@ $('pause').onclick = pause; $('play').onclick = () => play(false); $('restart').
 // real por píxel de página (ahí se vería borroso), y vuelve a subir cuando el equipo va sobrado
 const RATIO = Math.min(devicePixelRatio, 2), FLOOR = Math.min(RATIO, Math.max(1, RATIO * .7));
 let ratio = RATIO, slow = 0, frames = 0, bad = 0, good = 0, wait = 8;
-function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = vmCam.aspect = innerWidth / innerHeight; vmCam.updateProjectionMatrix(); dirty = 2; }
-addEventListener('resize', resize); resize();
+function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = vmCam.aspect = innerWidth / innerHeight; vmCam.updateProjectionMatrix(); dirty = 2; if (home.on) home.fit(); }
+addEventListener('resize', resize); screen('home'); resize(); document.fonts?.ready.then(() => { if (home.on) { home.fit(); dirty = 2; } });
 function adapt(dt) {
   if (dt > .25 || FLOOR === RATIO) return; slow += dt; if (++frames < 45) return;
   const avg = slow / frames; slow = frames = 0;
@@ -928,13 +1011,17 @@ function adapt(dt) {
 let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame);
+  if (home.on && !playing) { // la portada solo se dibuja mientras cae el título o si algo cambia
+    const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; if (home.t >= home.end && !dirty) return;
+    if (dirty) { dirty--; thumb(); } home.t = Math.min(home.end, home.t + dt); home.pose(home.t); home.draw(); return;
+  }
   const raw = (t - last) / 1000, idle = !playing && phase === 'menu';
   if (idle && raw < .03 && !dirty) return; // el fondo del menú va a 30 fps
   last = t; if (!playing && !idle && !dirty) return; // en pausa no se dibuja
   const dt = Math.min(.1, raw); if (dirty) dirty--;
   if (playing) { adapt(raw); const n = Math.max(1, Math.ceil(dt * 60 - .1)); for (let i = 0; i < n; i++) step(dt / n); if (unscope > 0 && (unscope -= dt) <= 0) zoom = 0; for (const e of ents) animate(e, dt); overlay(dt); updateFx(dt); }
   flashLight.intensity *= Math.exp(-dt * 40); view(dt);
-  renderer.clear(); renderer.render(scene, camera); if (vm.root.visible) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  drawMap(); if (vm.root.visible) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 requestAnimationFrame(frame);
 window.cuatroVientos = { input, step, setWeapon, reload, aim, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; } }; // para pruebas
