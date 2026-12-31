@@ -371,12 +371,25 @@ MAPS.gaza = addMap({ name: 'Gaza', sun: 40, orbit: [27, 15, 31], shot: [17, 21, 
     const n = type === 'pickup' ? 2.5 : type === 'combi' ? 2.3 : 2.15; for (const s of [-1, 1]) { box(0xfff3c8, .3, .16, .04, s * .62, .72, -n, g); box(0xc0241c, .26, .16, .04, s * .66, .72, n, g); } for (const s of [-1, 1]) box(0x8b9198, 1.8, .14, .1, 0, .43, s * n, g);
   };
   for (const s of [-1, 1]) { const t = s < 0; car('pickup', 3 * s, 15 * s, t ? 0xb3261e : 0x2b5fa3, t); car('combi', -2.9 * s, 27 * s, t ? 0x2f8f7a : 0xd98a1f, !t); car('sedan', 2.7 * s, 40 * s, t ? 0xe6e6e2 : 0x5b5f66, t); }
-  { // Tráiler atravesado en el centro: parte la recta en dos
-    const g = props; box(0xf0efe9, 9.8, 2.7, 2.5, -2.1, 2.3, 0, g); for (const z of [-1.26, 1.26]) { box(0xb3261e, 9.8, .3, .02, -2.1, 1.5, z, g); for (let i = 0; i < 13; i++) box(0xd9d8d1, .05, 2.6, .03, -6.8 + i * .78, 2.3, z, g); }
-    box(0x3a3a40, 10, .22, 1.2, -2, .86, 0, g); for (const z of [-1.1, 1.1]) box(0x55585e, 4.2, .5, .05, -.6, .62, z, g);
-    box(0xb3261e, 2.1, 2.1, 2.35, 4.1, 1.75, 0, g); box(0xb3261e, 1.5, 1.1, 2, 5.9, 1.2, 0, g); box(0x26323e, .06, .75, 2, 5.17, 2.3, 0, g); for (const z of [-1.19, 1.19]) box(0x26323e, .9, .6, .03, 4.3, 2.25, z, g); box(0xc3c9d0, .06, .8, 1.3, 6.67, 1.15, 0, g); box(0x8b9198, .16, .3, 2.3, 6.75, .5, 0, g); for (const z of [-.8, .8]) { box(0xfff3c8, .05, .2, .3, 6.69, 1.0, z, g); cyl(0xc3c9d0, .07, .07, 2, 3.05, 2.5, z * 1.3, g, 8); }
-    for (const x of [-6, -4.9, 3.2, 5.9]) for (const z of [-1, 1]) { const a = cyl(0x1d1d20, .5, .5, .34, x, .5, z, g, 16), b = cyl(0xb4bac0, .25, .25, .35, x, .5, z, g, 10); a.rotation.x = b.rotation.x = Math.PI / 2; }
-    solid(-2.1, 0, 0, 9.8, 3.65, 2.5, 'metal'); solid(4, 0, 0, 2.4, 2.8, 2.35, 'metal'); solid(5.95, 0, 0, 1.6, 1.75, 2.3, 'metal');
+  { // Tráiler calcinado y atravesado en el centro: barrera baja. Se dispara por encima, pero no se puede saltar
+    const BURNT = [0x1a1918, 0x242120, 0x2f2a27, 0x3a2f29, 0x5e3521, 0x74432a], ash = 0x6d6965, soot = () => pick(BURNT), TOP = 1.25;
+    const bit = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0, c = soot()) => { const q = box(c, w, h, d, x, y, z); q.rotation.set(rx, ry, rz); return q; };
+    for (const z of [-.5, .5]) bit(13, .16, .12, -.2, .42, z, 0, 0, 0, 0x242120); for (let x = -6.6; x < 6; x += 1.1) bit(.1, .1, 2.2, x, .5, 0); bit(9.8, .06, 2.4, -2.1, .55, 0, 0, 0, 0, 0x1a1918); // chasis y piso
+    for (const s of [-1, 1]) for (let k = 0; k < 17; k++) { // restos de las paredes de la caja, con el borde roto
+      const x = -6.72 + k * .58, a = rnd(.42, .64); bit(.6, a, .035, x, .55 + a / 2, s * 1.2, s * rnd(-.02, .1), 0, rnd(-.03, .03)); if (k % 2) bit(.05, .68, .06, x + .28, .89, s * 1.22, 0, 0, rnd(-.05, .05), 0x3a2f29);
+    }
+    for (const z of [-1.22, 1.22]) { bit(4.4, .05, .05, -4.6, 1.2, z, 0, 0, .012); bit(3.2, .05, .05, .4, 1.14, z, 0, 0, -.03); } bit(.05, .66, 2.4, -6.98, .88, 0); bit(.05, .6, 2.4, 2.8, .85, 0);
+    for (let i = 0; i < 26; i++) bit(rnd(.3, .9), rnd(.08, .3), rnd(.25, .8), rnd(-6.4, 2.3), rnd(.62, .9), rnd(-.85, .85), rnd(-.4, .4), rnd(3), rnd(-.4, .4), i % 5 ? soot() : ash); // carga quemada
+    // Cabina hundida, sin vidrios ni techo, y motor a la vista
+    bit(2.1, .5, 2.3, 4.1, .72, 0, 0, 0, 0, 0x2f2a27); for (const s of [-1, 1]) { bit(1, .28, .05, 4.35, 1.08, s * 1.14, s * -.08, 0, .04); for (const x of [3.15, 5.08]) bit(.07, .34, .07, x, 1.08, s * 1.1, 0, 0, rnd(-.12, .12)); }
+    bit(.08, .3, 2.2, 5.12, 1.05, 0); bit(.5, .3, .5, 3.7, 1.02, -.5, .1, .3, .2); bit(.5, .3, .5, 3.7, 1.0, .5, -.1, -.2, -.1); const wheel = cyl(0x1a1918, .2, .2, .03, 4.75, 1.1, -.5); wheel.rotation.z = 1.1;
+    bit(1.4, .3, 1.9, 5.95, .62, 0); bit(.9, .3, .6, 5.85, .92, 0, 0, .1, 0, 0x74432a); bit(1.3, .04, 1.1, 5.95, 1.1, -.5, .16, .1, .1, 0x5e3521); for (const s of [-1, 1]) bit(1.4, .22, .06, 5.95, .84, s * 1.02, 0, 0, rnd(-.06, .06)); bit(.05, .6, 1.3, 6.68, .78, 0, 0, 0, .12); bit(.12, .22, 2.2, 6.78, .42, 0, 0, .05, 0, 0x3a2f29);
+    for (const x of [-6, -4.9, 3.2, 5.9]) for (const z of [-1, 1]) { const a = cyl(0x5e3521, .3, .3, .28, x, .3, z, props, 14), b = cyl(0x1a1918, .17, .17, .3, x, .3, z, props, 10), c = mesh(new THREE.TorusGeometry(.33, .025, 5, 16), C(0x2f2a27), x, .33, z, props); a.rotation.x = b.rotation.x = Math.PI / 2; c.rotation.x = rnd(-.15, .15); } // rines sin llanta
+    for (let i = 0; i < 34; i++) { const a = rnd(6.28), s = rnd(.06, .22); bit(s * 1.6, s * .5, s, Math.cos(a) * rnd(6.6, 7.9) * rnd(.5, 1), s * .25, Math.sin(a) * rnd(1.6, 2.7), 0, rnd(3), rnd(-.2, .2), i % 4 ? soot() : ash); }
+    solid(-.12, 0, 0, 13.8, TOP, 2.5, 'metal'); solid(-.12, TOP, 0, 13.8, 6, 2.5, 'gap');
+    // Mancha de hollín en el asfalto
+    const burn = tex(512, (g, s) => { for (let i = 0; i < 80; i++) { const a = rnd(6.28), d = rnd(.31) ** .8 * s, x = s / 2 + Math.cos(a) * d, y = s / 2 + Math.sin(a) * d, q = rnd(35, 78), G = g.createRadialGradient(x, y, 0, x, y, q); G.addColorStop(0, 'rgba(12,11,11,.36)'); G.addColorStop(1, 'rgba(12,11,11,0)'); g.fillStyle = G; g.fillRect(x - q, y - q, q * 2, q * 2); } });
+    const m = mesh(new THREE.PlaneGeometry(19, 9), new THREE.MeshLambertMaterial({ map: burn, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 0, .012, 0, root, false); m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
   }
   // Huacales de fruta apilados junto al acotamiento
   const crates = (x, z, n) => { for (let k = 0; k < n; k++) for (const a of [-.3, .3]) for (const b of [-.3, .3]) { if (k === n - 1 && a > 0 && b > 0 && n > 2) continue; const y = k * .4; for (let q = 0; q < 3; q++) for (const e of [-1, 1]) { box(0xb98a52, .56, .09, .03, x + a, y + .07 + q * .13, z + b + e * .27); box(0xa67a46, .03, .09, .56, x + a + e * .27, y + .07 + q * .13, z + b); } box(0x6b4c2a, .5, .3, .5, x + a, y + .17, z + b); if (k === n - 1) for (let i = 0; i < 4; i++) ball(pick([0xf28a1c, 0xf5b22c, 0xd3203a]), .1, x + a + (i % 2 - .5) * .22, y + .36, z + b + ((i >> 1) - .5) * .22); } solid(x, 0, z, 1.18, n * .4, 1.18, 'wood'); };
