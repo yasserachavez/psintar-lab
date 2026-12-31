@@ -30,7 +30,7 @@ try { Object.assign(cfg, JSON.parse(localStorage.getItem('cuatro-vientos') || '{
 const save = () => { try { localStorage.setItem('cuatro-vientos', JSON.stringify(cfg)); } catch {} };
 
 // ---------- Escena ----------
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !isTouch, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; // el mapa no se mueve: sus sombras se calculan una vez
@@ -40,7 +40,7 @@ renderer.toneMappingExposure = 1.05;
 renderer.autoClear = false;
 const scene = new THREE.Scene();
 let dirty = 0; // fotogramas por dibujar aunque el juego esté en pausa
-scene.fog = new THREE.Fog(0x96cdf5, 60, 200);
+scene.fog = new THREE.Fog(0x96cdf5, 90, 260);
 const camera = new THREE.PerspectiveCamera(75, 1, .05, 600);
 camera.rotation.order = 'YXZ';
 const SUN = V(-.62, .42, .5).normalize();
@@ -58,7 +58,7 @@ function tex(size, draw) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   draw(c.getContext('2d'), size);
   const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return t;
 }
 const speckle = (g, s, n, cols, max) => { for (let i = 0; i < n; i++) { g.fillStyle = pick(cols); g.globalAlpha = rnd(.05, .3); const r = rnd(1, max); g.fillRect(rnd(s), rnd(s), r, r); } g.globalAlpha = 1; };
@@ -721,14 +721,17 @@ function pause() {
 }
 $('play').onclick = () => play(false); $('restart').onclick = () => play(true);
 
-// Resolución adaptable: si el equipo no llega a unos 48 fps, baja la nitidez poco a poco
-const RATIO = Math.min(devicePixelRatio, isTouch ? 1.5 : 2); let quality = 1, slow = 0, frames = 0;
-function resize() { renderer.setPixelRatio(RATIO * quality); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = vmCam.aspect = innerWidth / innerHeight; vmCam.updateProjectionMatrix(); dirty = 2; }
+// Resolución adaptable: solo recorta el extra de las pantallas de alta densidad, nunca baja de un píxel
+// real por píxel de página (ahí se vería borroso), y vuelve a subir cuando el equipo va sobrado
+const RATIO = Math.min(devicePixelRatio, 2), FLOOR = Math.min(RATIO, Math.max(1, RATIO * .7));
+let ratio = RATIO, slow = 0, frames = 0, bad = 0, good = 0, wait = 8;
+function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = vmCam.aspect = innerWidth / innerHeight; vmCam.updateProjectionMatrix(); dirty = 2; }
 addEventListener('resize', resize); resize();
 function adapt(dt) {
-  if (dt > .25) return; slow += dt; if (++frames < 45) return;
-  if (slow / frames > 1 / 48 && quality > .55) { quality -= .15; resize(); }
-  slow = frames = 0;
+  if (dt > .25 || FLOOR === RATIO) return; slow += dt; if (++frames < 45) return;
+  const avg = slow / frames; slow = frames = 0;
+  if (avg > 1 / 45) { good = 0; if (++bad >= 3 && ratio > FLOOR) { ratio = Math.max(FLOOR, ratio - .2); bad = 0; wait = Math.min(60, wait * 2); resize(); } }
+  else { bad = 0; if (avg < 1 / 55 && ++good >= wait && ratio < RATIO) { ratio = Math.min(RATIO, ratio + .2); good = 0; resize(); } }
 }
 let last = performance.now();
 function frame(t) {
