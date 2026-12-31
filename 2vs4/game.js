@@ -580,7 +580,7 @@ function physics(e, wx, wz, max, jump, duck, dt) {
 }
 
 // ---------- Rutas de los bots (rejilla de 1 m) ----------
-// ---------- Noche: luna, estrellas, lámparas y linterna
+// ---------- Noche: luna, estrellas y, en México, lámparas
 // Cada lámpara deja un charco de luz y un halo baratos; las más cercanas a J1 además alumbran de verdad
 const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
 {
@@ -597,14 +597,7 @@ const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
     if (fixtures.children.length) { map.root.add(fixtures); bake(fixtures).castShadow = true; }
   };
   const part = (g, c, w, hh, d, x, y, z, rz = 0) => { const q = mesh(new THREE.BoxGeometry(w, hh, d), flat(c), x, y, z, g); q.rotation.z = rz; return q; }, STEEL = 0x3b3f45, WARM = 0xffc27a, WHITE = 0xdfe9ff, LED = 0xfff0cc;
-  { // Gaza: reflectores atornillados a los muros [x, altura, z, hacia dónde salen]
-    const f = new THREE.Group(), L = [];
-    for (const s of [-1, 1]) for (const [x, y, z, nx, nz] of [[-8.1 * s, 4.1, 4.5 * s, .7, -.7], [4.5 * s, 3.7, 13.5 * s, -1, 0], [24 * s, 3.6, 13 * s, -1, 0], [-24 * s, 3.6, 9 * s, 1, 0], [8 * s, 3.6, 28 * s, 0, -1], [-8 * s, 3.6, 28 * s, 0, -1]]) {
-      const ax = nx * (nz && nx ? s : s), az = nz * s, X = x + ax * .5, Z = z + az * .5; part(f, STEEL, Math.abs(ax) * .5 + .06, .06, Math.abs(az) * .5 + .06, x + ax * .25, y + .12, z + az * .25); part(f, 0x24262a, .34, .1, .34, X, y + .1, Z); part(f, 0xe9e4d2, .24, .03, .24, X, y + .04, Z);
-      L.push({ x: X, y: y - .02, z: Z, r: 6.5, I: 46, c: WARM, px: X + ax * 1.6, pz: Z + az * 1.6 });
-    }
-    dress(MAPS.gaza, L, f);
-  }
+  MAPS.gaza.lamps = []; // Gaza solo tiene la luz de la luna
   { // México: postes tras la valla, un foco en cada puesto, faros encendidos y brasas en el tráiler
     const f = new THREE.Group(), L = [];
     [-45, -27, -9, 9, 27, 45].forEach((z, i) => { const s = i % 2 ? 1 : -1; part(f, STEEL, .16, 6.8, .16, s * 15.7, 3.4, z); part(f, STEEL, 5, .1, .1, s * 13.3, 6.75, z, -s * .03); part(f, 0x24262a, .8, .12, .34, s * 10.7, 6.78, z); part(f, 0xe9e4d2, .6, .03, .24, s * 10.7, 6.7, z); L.push({ x: s * 10.7, y: 6.62, z, r: 9.5, I: 105, c: WARM, px: s * 9 }); });
@@ -625,30 +618,27 @@ const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
     const mt = new THREE.CanvasTexture(mc); mt.colorSpace = THREE.SRGBColorSpace; night.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, fog: false, depthWrite: false, toneMapped: false })); night.moon.scale.setScalar(75); night.moon.position.copy(MOON).multiplyScalar(420); night.moon.renderOrder = -1; scene.add(night.moon);
   };
   night.slots = Array.from({ length: NEAR }, () => { const l = new THREE.PointLight(0xffffff, 0, 22, 2); l.visible = false; scene.add(l); return { l, lamp: null, k: 0 }; });
-  const torch = night.torch = new THREE.SpotLight(0xf4f7ff, 0, 60, .4, .8, .8); torch.visible = false; scene.add(torch, torch.target);
 }
 function setNight(on) {
   if (on && !night.sky) night.make();
   night.on = on; scene.background = on ? night.sky : daySky; if (night.moon) night.moon.visible = night.stars.visible = on;
-  sky.color.setHex(on ? 0x8ea6e6 : 0xe4e6ec); sky.groundColor.setHex(on ? 0x3a4060 : 0xb8b4b0); sky.intensity = on ? .85 : 1.7;
-  sun.color.setHex(on ? 0xa9c1ff : 0xfff0de); sun.intensity = on ? 1.15 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
+  sky.color.setHex(on ? 0x8ea6e6 : 0xe4e6ec); sky.groundColor.setHex(on ? 0x3a4060 : 0xb8b4b0); const lit = cur.lamps.length > 0; sky.intensity = on ? lit ? .85 : 1.9 : 1.7; // sin lámparas, la luna alumbra más
+  sun.color.setHex(on ? 0xa9c1ff : 0xfff0de); sun.intensity = on ? lit ? 1.15 : 2.1 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
   scene.fog.color.setHex(on ? 0x18264c : 0x96cdf5); scene.fog.near = on ? 60 : 90; scene.fog.far = on ? 230 : 260; vmSky.intensity = on ? .8 : 2.2; vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffc49a);
-  for (const k in MAPS) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on; s.l.intensity = 0; s.lamp = null; s.k = 0; } night.torch.visible = on; dirty = 2;
+  for (const k in MAPS) if (MAPS[k].night) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on && cur.lamps.length > 0; s.l.intensity = 0; s.lamp = null; s.k = 0; } dirty = 2;
 }
 function rollNight() { // al azar, pero nunca más de dos rondas seguidas iguales
   let on = Math.random() < .5; if (on === night.was && night.row >= 2) on = !on;
   night.row = on === night.was ? night.row + 1 : 1; night.was = on; setNight(on);
 }
 function moveNight(dt) {
-  if (!night.on) return; const c = camera.position, near = [...cur.lamps].sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)).slice(0, NEAR);
+  if (!night.on || !cur.lamps.length) return; const c = camera.position, near = [...cur.lamps].sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)).slice(0, NEAR);
   for (const s of night.slots) { // cambian de lámpara apagándose y encendiéndose poco a poco
     const keep = s.lamp && near.includes(s.lamp); s.k = clamp(s.k + (keep ? dt : -dt) * 4, 0, 1);
     if (!keep && s.k <= 0) { s.lamp = near.find(l => !night.slots.some(o => o.lamp === l)) || null; if (s.lamp) { s.l.position.set(s.lamp.x, s.lamp.y - .1, s.lamp.z); s.l.color.setHex(s.lamp.c); } }
     s.l.intensity = s.lamp ? s.lamp.I * s.k * (s.lamp.ember ? .8 + Math.sin(now * 9) * .12 + Math.sin(now * 23) * .08 : 1) : 0;
   }
-  const t = night.torch; t.intensity = me && me.alive ? 15 : 0; t.position.copy(c); t.target.position.copy(c).add(camera.getWorldDirection(seedD)); t.target.updateMatrixWorld();
 }
-const seedD = V();
 let NX, NZ, free, prev, cur = null, baked = false;
 function useMap(id) {
   if (cur === MAPS[id]) return; cur = MAPS[id];
