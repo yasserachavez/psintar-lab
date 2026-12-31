@@ -44,10 +44,11 @@ const scene = new THREE.Scene();
 let dirty = 0, stale = true; // fotogramas por dibujar aunque el juego esté en pausa; miniaturas por rehacer
 const refresh = () => { dirty = 2; stale = true; };
 scene.fog = new THREE.Fog(0x96cdf5, 90, 260);
+let daySky; const night = { on: false, row: 0 };
 const camera = new THREE.PerspectiveCamera(75, 1, .05, 600);
 camera.rotation.order = 'YXZ';
 const SUN = V(-.62, .42, .5).normalize();
-scene.add(new THREE.HemisphereLight(0xe4e6ec, 0xb8b4b0, 1.7));
+const sky = new THREE.HemisphereLight(0xe4e6ec, 0xb8b4b0, 1.7); scene.add(sky);
 const sun = new THREE.DirectionalLight(0xfff0de, 2.8);
 sun.position.copy(SUN).multiplyScalar(80);
 sun.castShadow = true;
@@ -150,9 +151,9 @@ function block(x, y, z, w, h, d, mat, tile, kind = 'stone') {
   T.floor.repeat.set(300, 300);
   const g = mesh(new THREE.PlaneGeometry(1200, 1200), M.floor, 0, 0, 0); g.rotation.x = -Math.PI / 2; g.castShadow = false;
   // Cielo: sky.png es una panorámica 360x180, se puede cambiar por otra. Mientras carga, azul liso
-  scene.background = new THREE.Color(0x6fb0ea);
+  scene.background = daySky = new THREE.Color(0x6fb0ea);
   fetch('sky.png').then(q => q.ok ? q.blob() : Promise.reject()).then(b => new THREE.TextureLoader().load(URL.createObjectURL(b), t => {
-    t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; scene.background = t; URL.revokeObjectURL(t.image.src); refresh();
+    t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; daySky = t; if (!night.on) scene.background = t; URL.revokeObjectURL(t.image.src); refresh();
   })).catch(() => {});
 }
 
@@ -579,6 +580,75 @@ function physics(e, wx, wz, max, jump, duck, dt) {
 }
 
 // ---------- Rutas de los bots (rejilla de 1 m) ----------
+// ---------- Noche: luna, estrellas, lámparas y linterna
+// Cada lámpara deja un charco de luz y un halo baratos; las más cercanas a J1 además alumbran de verdad
+const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
+{
+  const dot = (stops, n = 128) => { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), q = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); stops.forEach(([o, s]) => q.addColorStop(o, s)); g.fillStyle = q; g.fillRect(0, 0, n, n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const halo = dot([[0, 'rgba(255,255,255,1)'], [.08, 'rgba(255,255,255,.8)'], [.25, 'rgba(255,255,255,.22)'], [.6, 'rgba(255,255,255,.05)'], [1, 'rgba(255,255,255,0)']]), pool = dot([[0, 'rgba(255,255,255,.75)'], [.35, 'rgba(255,255,255,.4)'], [.7, 'rgba(255,255,255,.1)'], [1, 'rgba(255,255,255,0)']]);
+  const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true };
+  const poolMat = new THREE.MeshBasicMaterial({ ...add, map: pool, opacity: .42, polygonOffset: true, polygonOffsetFactor: -4 }), haloMat = s => new THREE.PointsMaterial({ ...add, map: halo, size: s, fog: false });
+  // Lámparas: x, y, z de la bombilla; r radio del charco; I intensidad real; c color; s halo grande o chico; px, pz centro del charco
+  const dress = (map, lamps, fixtures) => {
+    const g = new THREE.Group(), list = [], C = new THREE.Color(); map.root.add(g); g.visible = false; map.night = g; map.lamps = lamps.filter(l => l.I);
+    for (const l of lamps) if (l.r) list.push({ g: new THREE.PlaneGeometry(l.r * 2, l.r * 2 * (l.k || 1)).rotateX(-Math.PI / 2).translate(l.px ?? l.x, .035, l.pz ?? l.z), c: C.clone().set(l.c) });
+    const m = mesh(merge(list), poolMat, 0, 0, 0, g, false); m.receiveShadow = false; m.renderOrder = 1;
+    for (const big of [true, false]) { const L = lamps.filter(l => (l.s !== 0) === big); if (!L.length) continue; const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(L.flatMap(l => [l.x, l.y, l.z]), 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(L.flatMap(l => { C.set(l.c); return [C.r, C.g, C.b]; }), 3)); const o = new THREE.Points(q, haloMat(big ? 3.2 : 1.1)); o.renderOrder = 2; o.frustumCulled = false; g.add(o); }
+    if (fixtures.children.length) { map.root.add(fixtures); bake(fixtures).castShadow = true; }
+  };
+  const part = (g, c, w, hh, d, x, y, z, rz = 0) => { const q = mesh(new THREE.BoxGeometry(w, hh, d), flat(c), x, y, z, g); q.rotation.z = rz; return q; }, STEEL = 0x3b3f45, WARM = 0xffc27a, WHITE = 0xdfe9ff, LED = 0xfff0cc;
+  { // Gaza: reflectores atornillados a los muros [x, altura, z, hacia dónde salen]
+    const f = new THREE.Group(), L = [];
+    for (const s of [-1, 1]) for (const [x, y, z, nx, nz] of [[-8.1 * s, 4.1, 4.5 * s, .7, -.7], [4.5 * s, 3.7, 13.5 * s, -1, 0], [24 * s, 3.6, 13 * s, -1, 0], [-24 * s, 3.6, 9 * s, 1, 0], [8 * s, 3.6, 28 * s, 0, -1], [-8 * s, 3.6, 28 * s, 0, -1]]) {
+      const ax = nx * (nz && nx ? s : s), az = nz * s, X = x + ax * .5, Z = z + az * .5; part(f, STEEL, Math.abs(ax) * .5 + .06, .06, Math.abs(az) * .5 + .06, x + ax * .25, y + .12, z + az * .25); part(f, 0x24262a, .34, .1, .34, X, y + .1, Z); part(f, 0xe9e4d2, .24, .03, .24, X, y + .04, Z);
+      L.push({ x: X, y: y - .02, z: Z, r: 6.5, I: 46, c: WARM, px: X + ax * 1.6, pz: Z + az * 1.6 });
+    }
+    dress(MAPS.gaza, L, f);
+  }
+  { // México: postes tras la valla, un foco en cada puesto, faros encendidos y brasas en el tráiler
+    const f = new THREE.Group(), L = [];
+    [-45, -27, -9, 9, 27, 45].forEach((z, i) => { const s = i % 2 ? 1 : -1; part(f, STEEL, .16, 6.8, .16, s * 15.7, 3.4, z); part(f, STEEL, 5, .1, .1, s * 13.3, 6.75, z, -s * .03); part(f, 0x24262a, .8, .12, .34, s * 10.7, 6.78, z); part(f, 0xe9e4d2, .6, .03, .24, s * 10.7, 6.7, z); L.push({ x: s * 10.7, y: 6.62, z, r: 9.5, I: 105, c: WARM, px: s * 9 }); });
+    [-46, -27, -9.5, 11, 28].forEach((z, k) => { const x = k % 2 ? 11.4 : 10.7; for (const s of [-1, 1]) { part(f, 0x1c1c1f, .02, .3, .02, s * x, 2.45, s * z); part(f, 0xfff0c4, .09, .11, .09, s * x, 2.26, s * z); L.push({ x: s * x, y: 2.24, z: s * z, r: 3.6, I: 13, c: 0xffd08a, s: 0 }); } });
+    for (const [x, y, z, w, d, c] of [[3, 1, 11.95, .92, -1, WHITE], [-3, 1, -11.95, .92, 1, WHITE], [2.7, .74, 37.5, .71, -1, WHITE], [0, 1.52, -46.9, .82, 1, LED]]) { for (const s of [-1, 1]) L.push({ x: x + s * w, y, z, c, s: 0, r: 0 }); L.push({ x, y: -9, z, c, s: 0, r: 3.2, k: 2.2, pz: z + d * 6.2 }); }
+    L.push({ x: -3, y: 1.1, z: 0, r: 5, I: 16, c: 0xff5a1c, s: 0, ember: true }, { x: 1, y: 1, z: 0, r: 3.5, c: 0xff5a1c, s: 0 });
+    dress(MAPS.carretera, L, f);
+  }
+  night.make = () => { // cielo estrellado, se dibuja la primera vez que hace falta
+    const c = document.createElement('canvas'), W = c.width = 16, H = c.height = 512, g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, H * .54); q.addColorStop(0, '#040818'); q.addColorStop(.6, '#0b1636'); q.addColorStop(1, '#22335f'); g.fillStyle = q; g.fillRect(0, 0, W, H);
+    const sp = [], sc = []; // las estrellas son puntos: nítidas a cualquier resolución
+    for (let i = 0; i < 1300; i++) { const y = Math.random(), a = rnd(6.2832), q = Math.sqrt(1 - y * y), b = Math.random() ** 2 * .85 + .15, [x, z, w] = pick([[1, 1, 1], [.75, .84, 1], [1, .9, .76]]); sp.push(Math.cos(a) * q * 500, y * 500, Math.sin(a) * q * 500); sc.push(x * b, z * b, w * b); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+    night.stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); night.stars.renderOrder = -2; night.stars.frustumCulled = false; scene.add(night.stars);
+    const t = night.sky = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+    const mc = document.createElement('canvas'); mc.width = mc.height = 256; const m = mc.getContext('2d'), k = m.createRadialGradient(128, 128, 40, 128, 128, 128); k.addColorStop(0, 'rgba(190,210,255,.55)'); k.addColorStop(.4, 'rgba(150,180,255,.14)'); k.addColorStop(1, 'rgba(150,180,255,0)'); m.fillStyle = k; m.fillRect(0, 0, 256, 256);
+    m.fillStyle = '#f3f5ff'; m.beginPath(); m.arc(128, 128, 46, 0, 7); m.fill(); m.save(); m.clip(); m.fillStyle = 'rgba(150,162,196,.5)'; for (const [x, y, z] of [[112, 112, 13], [140, 122, 9], [124, 146, 15], [150, 148, 7], [104, 138, 6], [138, 98, 6]]) { m.beginPath(); m.arc(x, y, z, 0, 7); m.fill(); } m.restore();
+    const mt = new THREE.CanvasTexture(mc); mt.colorSpace = THREE.SRGBColorSpace; night.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, fog: false, depthWrite: false, toneMapped: false })); night.moon.scale.setScalar(75); night.moon.position.copy(MOON).multiplyScalar(420); night.moon.renderOrder = -1; scene.add(night.moon);
+  };
+  night.slots = Array.from({ length: NEAR }, () => { const l = new THREE.PointLight(0xffffff, 0, 22, 2); l.visible = false; scene.add(l); return { l, lamp: null, k: 0 }; });
+  const torch = night.torch = new THREE.SpotLight(0xf4f7ff, 0, 60, .4, .8, .8); torch.visible = false; scene.add(torch, torch.target);
+}
+function setNight(on) {
+  if (on && !night.sky) night.make();
+  night.on = on; scene.background = on ? night.sky : daySky; if (night.moon) night.moon.visible = night.stars.visible = on;
+  sky.color.setHex(on ? 0x8ea6e6 : 0xe4e6ec); sky.groundColor.setHex(on ? 0x3a4060 : 0xb8b4b0); sky.intensity = on ? .85 : 1.7;
+  sun.color.setHex(on ? 0xa9c1ff : 0xfff0de); sun.intensity = on ? 1.15 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
+  scene.fog.color.setHex(on ? 0x18264c : 0x96cdf5); scene.fog.near = on ? 60 : 90; scene.fog.far = on ? 230 : 260; vmSky.intensity = on ? .8 : 2.2; vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffc49a);
+  for (const k in MAPS) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on; s.l.intensity = 0; s.lamp = null; s.k = 0; } night.torch.visible = on; dirty = 2;
+}
+function rollNight() { // al azar, pero nunca más de dos rondas seguidas iguales
+  let on = Math.random() < .5; if (on === night.was && night.row >= 2) on = !on;
+  night.row = on === night.was ? night.row + 1 : 1; night.was = on; setNight(on);
+}
+function moveNight(dt) {
+  if (!night.on) return; const c = camera.position, near = [...cur.lamps].sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)).slice(0, NEAR);
+  for (const s of night.slots) { // cambian de lámpara apagándose y encendiéndose poco a poco
+    const keep = s.lamp && near.includes(s.lamp); s.k = clamp(s.k + (keep ? dt : -dt) * 4, 0, 1);
+    if (!keep && s.k <= 0) { s.lamp = near.find(l => !night.slots.some(o => o.lamp === l)) || null; if (s.lamp) { s.l.position.set(s.lamp.x, s.lamp.y - .1, s.lamp.z); s.l.color.setHex(s.lamp.c); } }
+    s.l.intensity = s.lamp ? s.lamp.I * s.k * (s.lamp.ember ? .8 + Math.sin(now * 9) * .12 + Math.sin(now * 23) * .08 : 1) : 0;
+  }
+  const t = night.torch; t.intensity = me && me.alive ? 15 : 0; t.position.copy(c); t.target.position.copy(c).add(camera.getWorldDirection(seedD)); t.target.updateMatrixWorld();
+}
+const seedD = V();
 let NX, NZ, free, prev, cur = null, baked = false;
 function useMap(id) {
   if (cur === MAPS[id]) return; cur = MAPS[id];
@@ -971,7 +1041,7 @@ function updateFx(dt) {
 
 // ---------- Primera persona ----------
 const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(58, 1, .01, 5);
-vmScene.add(new THREE.HemisphereLight(0xcfc8ff, 0xe8b9b0, 2.2)); { const l = new THREE.DirectionalLight(0xffc49a, 3); l.position.set(-1, 1.4, .8); vmScene.add(l); }
+const vmSky = new THREE.HemisphereLight(0xcfc8ff, 0xe8b9b0, 2.2), vmSun = new THREE.DirectionalLight(0xffc49a, 3); vmSun.position.set(-1, 1.4, .8); vmScene.add(vmSky, vmSun);
 const vm = { root: new THREE.Group(), guns: {}, ads: 0, kick: 0, swap: 0, sway: V() }; vmScene.add(vm.root);
 const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(.05, 0), new THREE.MeshBasicMaterial({ color: 0xffd98a })); flash.visible = false;
 const flashLight = new THREE.PointLight(0xffc070, 0, 9, 1.5); scene.add(flashLight);
@@ -1049,9 +1119,9 @@ function newRound() {
     if (e.chief) { e.hp = 200; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: doble vida y una granada
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
-  nade.on = nade.m.visible = false; newSquad();
+  nade.on = nade.m.visible = false; newSquad(); rollNight();
   zoom = 0; vm.swap = 1; input.trigger = false;
-  phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, 'Prepárate'); board(false);
+  phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, night.on ? 'De noche. Prepárate' : 'De día. Prepárate'); board(false);
 }
 function endRound(w) {
   phase = 'over'; phaseT = 4;
@@ -1459,7 +1529,7 @@ function mapScreen(id) {
 const INTRO = $('intro').textContent;
 for (const id in MAPS) $(id).onclick = () => mapScreen(id);
 $('back').onclick = () => { // desde la pausa abandona la partida
-  if (me) { for (const e of ents) { scene.remove(e.body.g); scene.remove(e.body.shade); } ents = []; me = null; phase = 'menu'; $('hud').hidden = true; $('msg').hidden = false; }
+  if (me) { for (const e of ents) { scene.remove(e.body.g); scene.remove(e.body.shade); } ents = []; me = null; phase = 'menu'; setNight(false); $('hud').hidden = true; $('msg').hidden = false; }
   screen('home');
 };
 addEventListener('keydown', e => { if (e.code === 'Escape' && !playing && !home.on && !me) screen('home'); });
@@ -1514,9 +1584,9 @@ function frame(t) {
   last = t; if (!playing && !idle && !dirty) return; // en pausa no se dibuja
   const dt = Math.min(.1, raw); if (dirty) dirty--;
   if (playing) { adapt(raw); const n = Math.max(1, Math.ceil(dt * 60 - .1)); for (let i = 0; i < n; i++) step(dt / n); if (unscope > 0 && (unscope -= dt) <= 0) zoom = 0; for (const e of ents) animate(e, dt); overlay(dt); updateFx(dt); }
-  flashLight.intensity *= Math.exp(-dt * 40); view(dt);
+  flashLight.intensity *= Math.exp(-dt * 40); view(dt); moveNight(dt);
   drawMap(); if (vm.root.visible) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 requestAnimationFrame(frame);
-window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, get squad() { return squad; }, nade }; // para pruebas
+window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, get squad() { return squad; }, nade, night, setNight }; // para pruebas
 }
