@@ -419,12 +419,17 @@ function sound(k, e, vol = 1) {
 
 // ---------- Efectos ----------
 // Todo se crea una vez y se recicla
-const puffs = [], PUFFS = 160, mtx = new THREE.Matrix4(), dummy = new THREE.Object3D();
+const puffs = [], PUFFS = 260, mtx = new THREE.Matrix4(), dummy = new THREE.Object3D();
 const puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial(), PUFFS);
 puffMesh.setColorAt(0, new THREE.Color()); puffMesh.frustumCulled = false; puffMesh.count = 0; puffMesh.visible = false; scene.add(puffMesh);
 function puff(p, n, color, k = 1, size = .04) {
   const c = new THREE.Color(color);
-  for (let i = 0; i < k && puffs.length < PUFFS; i++) puffs.push({ p: p.clone(), v: n.clone().multiplyScalar(rnd(.6, 2.2)).add(V(rnd(-1, 1), rnd(1.4), rnd(-1, 1))), c, size: size * rnd(.6, 1.5), life: .5 });
+  for (let i = 0; i < k && puffs.length < PUFFS; i++) puffs.push({ p: p.clone(), v: n.clone().multiplyScalar(rnd(.6, 2.2)).add(V(rnd(-1, 1), rnd(1.4), rnd(-1, 1))), c, size: size * rnd(.6, 1.5), life: .5, max: .5 });
+}
+// Sangre al caer un enemigo: gotas que salen en la dirección del disparo, caen y se quedan un momento en el piso
+const BLOOD = [0x8f0a0a, 0xb01212, 0x6d0606].map(c => new THREE.Color(c));
+function blood(p, d) {
+  for (let i = 0; i < 42 && puffs.length < PUFFS; i++) { const life = rnd(.9, 1.7); puffs.push({ p: p.clone(), v: d.clone().multiplyScalar(rnd(-.8, 2.6)).add(V(rnd(-1.5, 1.5), rnd(.2, 2.8), rnd(-1.5, 1.5))), c: pick(BLOOD), size: rnd(.018, .05), life, max: life, drop: true }); }
 }
 const trailGeo = new THREE.CylinderGeometry(.012, .012, 1, 5).rotateX(Math.PI / 2);
 const trails = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: 0xffe3b0, transparent: true })); m.visible = false; scene.add(m); return { m, life: 0 }; });
@@ -442,8 +447,8 @@ function hole(p, n) {
 function updateFx(dt) {
   for (const t of trails) if (t.life > 0) { t.life -= dt; t.m.visible = t.life > 0; t.m.material.opacity = Math.max(0, t.life / .07 * .6); }
   if (!puffs.length) { puffMesh.visible = false; return; }
-  for (let i = puffs.length - 1; i >= 0; i--) { const f = puffs[i]; f.life -= dt; if (f.life <= 0) { puffs[i] = puffs[puffs.length - 1]; puffs.pop(); continue; } f.v.y -= 5 * dt; f.p.addScaledVector(f.v, dt); }
-  puffs.forEach((f, i) => { const k = f.size * f.life * 2; puffMesh.setMatrixAt(i, mtx.makeScale(k, k, k).setPosition(f.p)); puffMesh.setColorAt(i, f.c); });
+  for (let i = puffs.length - 1; i >= 0; i--) { const f = puffs[i]; f.life -= dt; if (f.life <= 0) { puffs[i] = puffs[puffs.length - 1]; puffs.pop(); continue; } f.v.y -= (f.drop ? 9 : 5) * dt; f.p.addScaledVector(f.v, dt); if (f.drop && f.p.y < .02) { f.p.y = .02; f.v.set(0, 0, 0); } }
+  puffs.forEach((f, i) => { const k = f.size * (f.drop ? Math.min(1, f.life * 3) : f.life / f.max); puffMesh.setMatrixAt(i, mtx.makeScale(k, k, k).setPosition(f.p)); puffMesh.setColorAt(i, f.c); });
   puffMesh.count = puffs.length; puffMesh.visible = puffs.length > 0; puffMesh.instanceMatrix.needsUpdate = puffMesh.instanceColor.needsUpdate = true;
 }
 
@@ -530,7 +535,7 @@ function tryFire(e) {
   if (best > 2) tracer(from, p);
   if (victim) {
     if (victim !== me) puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, 7, .035); // polvo de la ropa
-    hurt(victim, e, w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1), zone === 'head');
+    hurt(victim, e, w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1), zone === 'head', p, d);
   } else if (wall.hit) { puff(p, wall.n, 0xcfcac6, 4); hole(p, wall.n); }
   e.punch += w.kick * (e.bot ? .25 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
   flashLight.position.copy(from); flashLight.intensity = 14; sound(e.weapon, e);
@@ -539,13 +544,14 @@ function tryFire(e) {
   return true;
 }
 let flashT = 0, hurtA = 0, hitA = 0, dirA = 0, dirSrc = V();
-function hurt(v, by, dmg, hs) {
+function hurt(v, by, dmg, hs, at, dir) {
   if (phase !== 'live') return;
   v.hp -= Math.round(dmg);
   if (v === me) { hurtA = .9; dirA = 1; dirSrc.copy(by.pos); me.punch += .012; sound('ouch'); }
   if (by === me) { hitA = 1; $('hit').style.color = hs ? '#ffd166' : '#fff'; sound(hs ? 'head' : 'hit'); }
   if (v.bot && !v.ai.target) { v.ai.last = by.pos.clone(); v.ai.path = []; v.ai.alert = now + 1.5; v.ai.lookAt = by.pos.clone(); }
   if (v.hp > 0) return;
+  if (v.team === 1) blood(at, dir);
   v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = .001; v.body.g.visible = true; v.fall = pick([-1, 1]);
   const d = document.createElement('div'), s = (t, c) => { const q = document.createElement('span'); q.textContent = t; q.className = c; d.append(q); };
   s(by.name, 't' + by.team); s(`  ${WEAPONS[by.weapon].name}${hs ? ' (cabeza)' : ''}  `, ''); s(v.name, 't' + v.team); $('feed').append(d); while ($('feed').children.length > 5) $('feed').firstChild.remove(); setTimeout(() => d.remove(), 6000);
