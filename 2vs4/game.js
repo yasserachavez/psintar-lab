@@ -29,6 +29,7 @@ const isTouch = matchMedia('(pointer:coarse)').matches;
 const cfg = { diff: 1, sens: 1, vol: .7 };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('cuatro-vientos') || '{}')); } catch {}
 if (cfg.role !== 0) cfg.role = 1; // especialidad del compañero: 0 francotirador, 1 fusilero
+if (typeof cfg.auto !== 'boolean') cfg.auto = true; // al disparar se apunta solo
 const save = () => { try { localStorage.setItem('cuatro-vientos', JSON.stringify(cfg)); } catch {} };
 
 // ---------- Escena ----------
@@ -1289,13 +1290,27 @@ function step(dt) {
     const k = Math.exp(-dt * 7); e.punch *= k; e.punchY *= k;
     if (phase === 'ready') { if (!e.boss) physics(e, 0, 0, 0, false, !e.bot && input.crouch, dt); continue; }
     if (e.bot || e.boss) { bot(e, dt); continue; }
-    const w = WEAPONS[e.weapon], s = Math.sin(e.yaw), c = Math.cos(e.yaw), l = Math.max(1, Math.hypot(input.x, input.z));
+    const w = WEAPONS[e.weapon], s = Math.sin(e.yaw), c = Math.cos(e.yaw), l = Math.max(1, Math.hypot(input.x, input.z)), mine = cfg.auto && e === me && autoAim(e, w, dt);
     physics(e, (c * input.x + s * input.z) / l, (-s * input.x + c * input.z) / l, w.speed * (zoom ? .6 : 1), input.jump, input.crouch, dt);
+    if (mine) continue; // el Barrett con apuntado automático ya decidió si dispara
     if (input.fire && (w.auto || input.trigger)) { if (now >= e.next) { tryFire(e); input.trigger = false; if (w.scope) unscope = .12; } } else if (!input.fire) e.shots = 0;
   }
   stepNade(dt);
 }
-let unscope = 0;
+let unscope = 0, held = 0, relax = 0; // held: la mira la abrió el botón de disparo
+// Apuntado automático: AK y pistola usan la mira mientras disparas; el Barrett apunta al mantener y dispara al soltar
+function autoAim(e, w, dt) {
+  if (!zoom) held = 0;
+  if (!w.scope) {
+    if (input.fire && !e.reload) { if (!zoom) { zoom = 1; held = 1; } relax = .22; } else if (held && !input.fire && (relax -= dt) <= 0) zoom = held = 0; // aguanta un instante para no parpadear entre tiros
+    return false;
+  }
+  if (input.fire) { if (input.trigger) { input.trigger = false; if (!e.ammo[e.weapon].mag) tryFire(e); else if (!e.reload) { zoom ||= 1; held = 1; unscope = 0; sound('dry'); } } return true; }
+  input.trigger = false; e.shots = 0;
+  if (held && e.next - now > .35) zoom = held = 0; // soltó con el cerrojo aún a medias: solo baja el arma
+  else if (held && now >= e.next) { tryFire(e); held = 0; unscope = .12; }
+  return true;
+}
 function animate(e, dt) {
   const b = e.body; b.shade.visible = b.g.visible && e.alive; if (!b.g.visible) return;
   if (e.alive) { let y = 0; for (const q of solids) if (q.y1 > y && q.y1 <= e.pos.y + .05 && e.pos.x > q.x0 && e.pos.x < q.x1 && e.pos.z > q.z0 && e.pos.z < q.z1) y = q.y1; b.shade.position.set(e.pos.x, y + .015, e.pos.z); }
@@ -1376,7 +1391,7 @@ function look(dx, dy) {
 }
 function aim(down) {
   if (!me?.alive || me.reload) { if (!down) zoom = 0; return; }
-  const w = WEAPONS[me.weapon]; if (w.scope) { if (down) { zoom = (zoom + 1) % 3; sound('dry'); } } else zoom = down ? 1 : 0;
+  const w = WEAPONS[me.weapon]; if (w.scope) { if (down) { zoom = held ? 3 - zoom : (zoom + 1) % 3; sound('dry'); } } else { zoom = down ? 1 : 0; held = 0; }
 }
 const cycle = d => me && setWeapon(ORDER[(ORDER.indexOf(me.weapon) + d + 3) % 3]);
 addEventListener('keydown', e => {
@@ -1538,13 +1553,15 @@ let ally3d = null;
 seg('role', () => cfg.role, i => { // en plena partida cambia de arma al momento
   cfg.role = i; const e = me && ents.find(e => e.main); if (e) { e.main = ROLES[i].gun; if (e.alive) { e.weapon = e.main; e.reload = 0; giveGun(e); } } drawAlly();
 });
+const drawAuto = () => { $('auto').setAttribute('aria-pressed', cfg.auto); $('autoText').textContent = cfg.auto ? 'Se apunta solo mientras disparas. Con el Barrett, mantén para apuntar y suelta para disparar.' : 'Apuntas tú con el clic derecho o el botón Apuntar.'; $('fireKey').textContent = cfg.auto ? 'disparar (Barrett: mantén y suelta) / apuntar o cambiar aumento' : 'disparar / apuntar (la mira tiene 2 aumentos)'; };
+$('auto').onclick = () => { cfg.auto = !cfg.auto; save(); drawAuto(); }; drawAuto();
 for (const k of ['sens', 'vol']) { $(k).value = cfg[k]; $(k).oninput = e => { cfg[k] = +e.target.value; save(); if (out) out.gain.value = cfg.vol; }; }
 function play(fresh) {
   audioOn(); playing = true; $('menu').hidden = true; $('hud').hidden = $('pause').hidden = false; $('touch').hidden = !isTouch; document.activeElement?.blur();
   if (fresh || !me) newMatch(); lock();
 }
 function pause() {
-  playing = false; $('pause').hidden = true; dirty = 2; input.fire = false; zoom = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa'; $('back').textContent = 'Salir al inicio'; screen('setup');
+  playing = false; $('pause').hidden = true; dirty = 2; input.fire = input.trigger = false; zoom = held = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa'; $('back').textContent = 'Salir al inicio'; screen('setup');
   $('intro').textContent = `Aliados ${score[0]}, Enemigos ${score[1]}.`;
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -1578,5 +1595,5 @@ function frame(t) {
   drawMap(); if (vm.root.visible) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 requestAnimationFrame(frame);
-window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, get squad() { return squad; }, nade, night, setNight }; // para pruebas
+window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, cfg, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, get squad() { return squad; }, nade, night, setNight }; // para pruebas
 }
