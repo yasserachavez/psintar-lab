@@ -172,7 +172,7 @@ function sandbags(x, z, w, d, h) {
 }
 // --- Mapa: muros y bloques de cemento gris, coberturas y terrazas de sacos de arena
 for (const s of [-1, 1]) {
-  block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.wall, 4);
+  if (s < 0) block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.wall, 4); // el muro este lleva la grieta
   block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.wall, 4);
 }
 // Cuatro bloques iguales, centrados y simétricos: entre ellos queda una cruz recta
@@ -192,6 +192,30 @@ for (const s of [-1, 1]) {
   cover(s * -10.75, s * 21.5, 4, .7, 1.1); cover(s * 10.75, s * 21.5, 4, .7, 1.1);
 }
 
+// --- Grieta en el muro este, al fondo del cruce. Las balas la atraviesan; nadie puede salir por ella
+{
+  const L = HZ + 1, gap = [[-1.35, 0], [-1.2, .55], [-1.32, 1.05], [-.98, 1.6], [-1.08, 2.1], [-.66, 2.55], [-.72, 2.95], [-.3, 3.35], [-.38, 3.75], [-.12, 4.2], [.16, 4.2], [.02, 3.7], [.34, 3.3], [.4, 2.8], [.86, 2.4], [.8, 1.95], [1.2, 1.5], [1.08, .95], [1.38, .45], [1.3, 0]];
+  // La grieta llega hasta arriba, así que el muro son dos mitades
+  const half = pts => { const q = new THREE.Shape(); pts.forEach(([z, y], i) => q[i ? 'lineTo' : 'moveTo'](z, y)); return q; };
+  const g = new THREE.ExtrudeGeometry([half([[-L, 0], ...gap.slice(0, 10), [-L, 4.2]]), half([[L, 4.2], ...gap.slice(10), [L, 0]])], { depth: 1, bevelEnabled: false });
+  const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + L) / 4, uv.getY(i) / 4);
+  world.get(M.wall).push({ g: g.rotateY(-Math.PI / 2).translate(HX + 1, 0, 0) });
+  for (const [y0, y1, w] of [[0, 1.6, 1.2], [1.6, 2.5, .9], [2.5, 3.3, .45], [3.3, 4.2, .1]]) for (const s of [-1, 1]) solid(HX + .5, y0, s * (L + w) / 2, 1, y1 - y0, L - w, 'stone');
+  solid(HX + .5, 0, 0, 1, 4.2, 2.8, 'gap');
+  // Cascotes: por dentro son bajos y quedan pegados al muro
+  for (let i = 0; i < 26; i++) {
+    const s = rnd(.1, .34), out = i % 2, z = rnd(-1.5, 1.5), x = out ? HX + rnd(1.1, 2.6) : HX + rnd(-.15, .5);
+    world.get(M.wall).push({ g: tiled(s * rnd(.8, 1.5), s * .7, s, 4).rotateX(rnd(-.5, .5)).rotateY(rnd(3)).rotateZ(rnd(-.4, .4)).translate(x, s * .28, z) });
+  }
+  // Fisuras que salen del borde
+  const t = tex(512, (c, s) => {
+    const X = z => (z + 4) / 8 * s, Y = y => s - y / 4.2 * s; c.strokeStyle = 'rgba(28,28,32,.85)'; c.lineCap = 'round';
+    const run = (z, y, a, n, w) => { for (; n > 0; n--) { const l = rnd(.14, .34), b = a + rnd(-.8, .8), z1 = z + Math.cos(b) * l, y1 = y + Math.sin(b) * l; c.lineWidth = w; c.beginPath(); c.moveTo(X(z), Y(y)); c.lineTo(X(z1), Y(y1)); c.stroke(); z = z1; y = y1; w *= .86; if (n > 3 && Math.random() < .25) run(z, y, a + pick([-.9, .9]), n - 3, w * .7); } };
+    for (const i of [1, 3, 5, 7]) run(...gap[i], Math.PI + rnd(-.5, .3), 9, 5); for (const i of [12, 14, 16, 18]) run(...gap[i], rnd(-.3, .5), 9, 5);
+  });
+  const m = mesh(new THREE.PlaneGeometry(8, 4.2), new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), HX - .01, 2.1, 0, scene, false); m.rotation.y = -Math.PI / 2;
+}
+
 for (const [mat, list] of world) mesh(merge(list), mat, 0, 0, 0);
 
 {
@@ -204,14 +228,21 @@ for (const [mat, list] of world) mesh(merge(list), mat, 0, 0, 0);
   im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
 }
 
-// --- Grafiti en la pared trasera de las dos bases (los equipos cambian de lado cada ronda)
-// Foto "Political graffiti displaying the message FREE PALESTINE", de FrogMan1666, Wikimedia Commons, CC0
-fetch('graffiti.png').then(q => q.ok ? q.blob() : Promise.reject()).then(b => new THREE.TextureLoader().load(URL.createObjectURL(b), t => {
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); URL.revokeObjectURL(t.image.src);
-  const geo = new THREE.PlaneGeometry(16, 16 * t.image.height / t.image.width), mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (const s of [-1, 1]) { const m = mesh(geo, mat, 0, 2.3, s * (HZ - .01), scene, false); m.receiveShadow = true; if (s > 0) m.rotation.y = Math.PI; }
-  dirty = 2;
-})).catch(() => {});
+// --- Grafitis. Fotos de Wikimedia Commons con licencia CC0, recortadas:
+// graffiti.png: "Political graffiti displaying the message FREE PALESTINE", de FrogMan1666
+// birds.png: "Graffiti Vögel An der Michaelbrücke 1 Berlin-Friedrichshain", de Singlespeedfahrer
+function mural(file, w, places) { // places: [x, z, giro, y del borde inferior]
+  fetch(file).then(q => q.ok ? q.blob() : Promise.reject()).then(b => new THREE.TextureLoader().load(URL.createObjectURL(b), t => {
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); URL.revokeObjectURL(t.image.src);
+    const H = w * t.image.height / t.image.width, geo = new THREE.PlaneGeometry(w, H), mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (const [x, z, ry, y] of places) { const m = mesh(geo, mat, x, y + H / 2, z, scene, false); m.receiveShadow = true; m.rotation.y = ry; }
+    dirty = 2;
+  })).catch(() => {});
+}
+// En la pared trasera de las dos bases (los equipos cambian de lado cada ronda)
+mural('graffiti.png', 16, [[0, HZ - .01, Math.PI, 1.15], [0, -HZ + .01, 0, 1.15]]);
+// En un bloque frente a cada base y en el muro oeste, al fondo del cruce
+{ const z = BZ + BD / 2 + .01; mural('birds.png', 10.5, [[BX, z, 0, 0], [-BX, -z, Math.PI, 0], [-HX + .01, 0, Math.PI / 2, 0]]); }
 
 // --- Árbol del centro: el tronco cubre y para balas; la copa va por encima de la vista y es solo decorado
 solid(0, 0, 0, .8, 4.4, .8, 'wood');
@@ -255,6 +286,7 @@ function rayWorld(o, d, max = 200) {
   let best = { t: max, hit: false };
   if (d.y < 0) { const t = -o.y / d.y; if (t < best.t) best = { t, hit: true, n: V(0, 1, 0), kind: 'dirt' }; }
   for (const b of solids) {
+    if (b.kind === 'gap') continue;
     const h = rayBox(o, d, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1);
     if (h && h.ax >= 0 && h.t < best.t) { const n = V(); n.setComponent(h.ax, -Math.sign(d.getComponent(h.ax))); best = { t: h.t, hit: true, n, kind: b.kind }; }
   }
@@ -263,7 +295,7 @@ function rayWorld(o, d, max = 200) {
 const seeD = V();
 function sees(a, b) {
   const d = seeD.subVectors(b, a), l = d.length(); d.divideScalar(l);
-  for (const q of solids) { const h = rayBox(a, d, q.x0, q.y0, q.z0, q.x1, q.y1, q.z1); if (h && h.ax >= 0 && h.t < l - .01) return false; }
+  for (const q of solids) { if (q.kind === 'gap') continue; const h = rayBox(a, d, q.x0, q.y0, q.z0, q.x1, q.y1, q.z1); if (h && h.ax >= 0 && h.t < l - .01) return false; }
   return true;
 }
 const blocked = (x, y, z, h) => {
@@ -434,6 +466,36 @@ function soldier(team) {
   const gun = new THREE.Mesh(botGun('ak'), painted); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
   const shade = new THREE.Mesh(shadeGeo, shadeMat); scene.add(shade);
   scene.add(g); return { g, up, head, arms, legs, gun, shade };
+}
+// --- Corresponsal de guerra en la grieta: graba lo que pasa. Es decorado, no se le puede herir
+const reporter = new THREE.Group();
+{
+  const g = reporter, blue = flat(0x1d3f7a), shirt = flat(0xb9ad94), pants = flat(0x6f6552), skin = flat(0xb98363), black = flat(0x1c1c20), grey = flat(0x55555c), white = flat(0xf4f4f6), glass = flat(0x27415e), red = flat(0xff2a1f), hair = flat(0x2a1d16), boot = flat(0x4a3524);
+  const box = (m, w, h, d, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, g);
+  const rod = (m, a, b, l, x, y, z) => { const q = mesh(new THREE.CylinderGeometry(a, b, l, 14), m, x, y, z, g); q.rotation.x = Math.PI / 2; return q; };
+  const limb = (m, r, a, b) => { const q = mesh(new THREE.CapsuleGeometry(r, a.distanceTo(b), 4, 8), m, 0, 0, 0, g); q.position.copy(a).add(b).multiplyScalar(.5); q.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); };
+  for (const s of [-1, 1]) { limb(pants, .09, V(s * .11, .8, 0), V(s * .15, .16, s * .07)); box(boot, .13, .13, .27, s * .15, .065, s * .07 - .04); box(pants, .06, .16, .14, s * .23, .52, s * .03); }
+  const torso = mesh(new THREE.CylinderGeometry(.2, .25, .6, 14), shirt, 0, 1.12, 0, g); torso.scale.z = .75;
+  const vest = mesh(new THREE.CylinderGeometry(.245, .285, .48, 14), blue, 0, 1.12, 0, g); vest.scale.z = .8;
+  for (const x of [-.13, .02]) box(blue, .12, .12, .07, x, .97, -.225); box(black, .5, .04, .4, 0, .87, 0);
+  // Cabeza con casco azul
+  mesh(new THREE.CylinderGeometry(.075, .085, .12, 10), skin, 0, 1.45, 0, g); mesh(new THREE.SphereGeometry(.145, 16, 12), skin, -.02, 1.6, -.01, g); box(skin, .03, .04, .03, -.03, 1.59, -.16);
+  box(white, .036, .018, .01, -.075, 1.63, -.15); box(black, .016, .018, .012, -.075, 1.63, -.153); box(hair, .05, .012, .012, -.075, 1.657, -.148);
+  mesh(new THREE.SphereGeometry(.18, 18, 8, 0, 6.3, 0, 1.6), blue, -.02, 1.645, .01, g); mesh(new THREE.CylinderGeometry(.183, .195, .03, 18), blue, -.02, 1.65, .005, g);
+  // Cámara de hombro: cuerpo, asa, visor, parasol, micrófono y luz roja de grabación
+  box(black, .13, .2, .4, .2, 1.56, .02); box(grey, .135, .05, .3, .2, 1.52, .02); box(black, .1, .13, .1, .2, 1.56, .27); box(black, .03, .03, .26, .2, 1.72, -.02); for (const z of [-.13, .1]) box(black, .03, .07, .03, .2, 1.69, z);
+  rod(grey, .055, .05, .2, .2, 1.56, -.26); rod(black, .062, .062, .05, .2, 1.56, -.3); box(black, .17, .13, .08, .2, 1.56, -.39); box(glass, .13, .09, .01, .2, 1.56, -.434);
+  rod(black, .025, .025, .12, .1, 1.61, -.14); rod(grey, .022, .022, .26, .3, 1.69, -.24); rod(black, .034, .034, .13, .3, 1.69, -.38); box(red, .025, .025, .02, .2, 1.645, -.19);
+  // Brazos sujetando la cámara
+  limb(shirt, .06, V(.24, 1.33, 0), V(.36, 1.14, -.12)); limb(shirt, .052, V(.36, 1.14, -.12), V(.28, 1.44, -.27)); mesh(new THREE.SphereGeometry(.055, 8, 6), skin, .27, 1.48, -.28, g);
+  limb(shirt, .06, V(-.24, 1.33, 0), V(-.37, 1.08, .06)); limb(shirt, .052, V(-.37, 1.08, .06), V(-.27, .9, -.14)); mesh(new THREE.SphereGeometry(.055, 8, 6), skin, -.25, .88, -.17, g);
+  bake(g);
+  // Rótulo del chaleco y del casco
+  const t = tex(256, (c, s) => { c.fillStyle = '#f4f4f6'; c.fillRect(0, 0, s, s); c.fillStyle = '#16305f'; c.font = '900 62px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.scale(1, 2.6); c.fillText('PRENSA', s / 2, s / 5.2, s - 16); c.restore(); });
+  const sign = (w, h, y, z, tilt) => { const m = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: t }), -.02, y, z, g, false); m.rotation.set(tilt, Math.PI, 0, 'YXZ'); };
+  sign(.27, .1, 1.235, -.232, 0); sign(.15, .05, 1.725, -.172, .42);
+  const shade = new THREE.Mesh(shadeGeo, shadeMat); shade.position.y = .012; g.add(shade);
+  g.position.set(HX + .75, 0, .05); g.rotation.y = Math.PI / 2; scene.add(g);
 }
 const giveGun = e => { e.body.gun.geometry = botGun(e.weapon); };
 
@@ -702,6 +764,10 @@ function animate(e, dt) {
 // ---------- Cámara y arma en mano ----------
 let spin = 0;
 function view(dt) {
+  if (me) { // el corresponsal sigue con la cámara a J1, sin salirse de la grieta
+    const w = clamp(Math.atan2(reporter.position.x - me.pos.x, reporter.position.z - me.pos.z), Math.PI / 2 - .8, Math.PI / 2 + .8);
+    reporter.rotation.y += (w - reporter.rotation.y) * Math.min(1, dt * 2.5);
+  }
   let fov = 75, spec = null;
   if (!playing && (phase === 'menu' || !me)) { spin += dt * .06; camera.position.set(Math.sin(spin + 2.6) * 27, 15, Math.cos(spin + 2.6) * 31); camera.lookAt(innerWidth > 900 ? -5 * Math.cos(spin + 2.6) : 0, 1, innerWidth > 900 ? 5 * Math.sin(spin + 2.6) : 0); fov = 60; }
   else if (me.alive) { camera.position.set(me.pos.x, me.pos.y + me.eye, me.pos.z); camera.rotation.set(clamp(me.pitch + me.punch, -1.55, 1.55), me.yaw + me.punchY, 0); fov = fovNow(); }
