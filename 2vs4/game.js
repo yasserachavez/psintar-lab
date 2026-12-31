@@ -11,7 +11,7 @@ const dirFrom = (yaw, pitch) => V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pit
 
 const WEAPONS = {
   ak: { name: 'AK-47', dmg: 33, head: 3.6, rate: .1, mag: 30, res: 90, reload: 2.4, auto: true, spread: .004, move: .05, kick: .017, speed: 5.4, zoom: [52], hold: [.17, -.17, -.42], sight: .105 },
-  sniper: { name: 'Francotirador', tag: 'Franco', dmg: 112, head: 3, rate: 1.35, mag: 5, res: 20, reload: 3.1, spread: .075, move: .09, kick: .05, speed: 4.9, zoom: [28, 11], scope: true, hold: [.17, -.18, -.4], sight: .13 },
+  sniper: { name: 'Barrett .50', tag: 'Barrett', dmg: 112, head: 3, rate: 1.35, mag: 5, res: 20, reload: 3.1, spread: .075, move: .09, kick: .05, speed: 4.9, zoom: [28, 11], scope: true, hold: [.185, -.215, -.43], sight: .13 },
   pistol: { name: 'Pistola', dmg: 27, head: 3.8, rate: .15, mag: 15, res: 45, reload: 1.6, spread: .006, move: .03, kick: .016, speed: 5.8, zoom: [58], hold: [.15, -.16, -.48], sight: .068 },
 };
 const ORDER = ['ak', 'sniper', 'pistol'];
@@ -380,11 +380,18 @@ function gunModel(id) {
     b(edge, .03, .08, .06, 0, -.04, -.1, .15, mag); b(edge, .03, .08, .058, 0, -.1, -.118, .4, mag); b(edge, .03, .06, .056, 0, -.15, -.145, .62, mag);
     g.userData.muzzle = V(0, .03, -.72);
   } else if (id === 'sniper') {
-    b(poly, .055, .07, .46, 0, 0, -.1); b(poly, .05, .1, .2, 0, -.025, .24); b(poly, .042, .04, .12, 0, .045, .24); b(M.dark, .052, .13, .02, 0, -.02, .345); b(poly, .04, .1, .045, 0, -.07, .08, .3);
-    b(steel, .042, .04, .26, 0, .045, -.02); c(steel, .014, .62, 0, .045, -.45); c(edge, .022, .09, 0, .045, -.78);
-    c(M.dark, .02, .26, 0, .125, -.04); c(M.dark, .022, .08, 0, .125, -.2, .032); c(M.dark, .03, .06, 0, .125, .1, .024); b(steel, .014, .04, .02, 0, .09, -.1); b(steel, .014, .04, .02, 0, .09, .04);
-    const bolt = b(edge, .06, .014, .014, .05, .045, .06); mesh(new THREE.SphereGeometry(.014, 8, 6), edge, .035, 0, 0, bolt); g.userData.bolt = bolt;
-    b(steel, .034, .07, .09, 0, -.055, -.06, 0, mag); g.userData.muzzle = V(0, .045, -.84);
+    // Barrett .50, todo en negro: cajón largo, cañón pesado con freno de boca, bípode plegado y mira
+    const k0 = flat(0x1a1a1d), k1 = flat(0x28282d), k2 = flat(0x3c3c43), lens = flat(0x25324a);
+    b(k1, .056, .06, .56, 0, .045, -.08); b(k0, .05, .045, .5, 0, -.002, -.05); b(k2, .03, .014, .5, 0, .082, -.08); for (let i = 0; i < 9; i++) b(k0, .034, .008, .012, 0, .09, -.3 + i * .055); // cajón y riel
+    b(k2, .058, .008, .5, 0, .017, -.06); for (let i = 0; i < 4; i++) b(k0, .0575, .022, .03, 0, .05, -.33 + i * .045); // junta y ventilación
+    c(k1, .02, .16, 0, .045, -.43, .024); c(k0, .0145, .4, 0, .045, -.68); for (let i = 0; i < 5; i++) c(k2, .0165, .012, 0, .045, -.56 - i * .055); // cañón con anillos
+    c(k1, .021, .03, 0, .045, -.87); for (const [z, w] of [[-.9, .085], [-.95, .075]]) { const q = b(k1, w, .036, .026, 0, .045, z); q.rotation.y = 0; for (const s of [-1, 1]) { const a = b(k0, .034, .034, .014, s * w * .42, .045, z + .016); a.rotation.y = s * .6; } } b(k1, .03, .032, .1, 0, .045, -.925); // freno de boca en flecha
+    b(k1, .044, .075, .16, 0, .005, .27); b(k0, .05, .115, .03, 0, -.005, .36); b(k2, .03, .02, .13, 0, .06, .25); b(k0, .016, .07, .016, 0, -.065, .3); // culata
+    b(k0, .036, .1, .046, 0, -.075, .09, .3); b(k2, .012, .008, .075, 0, -.05, .035); b(k2, .012, .03, .008, 0, -.036, -.002); // empuñadura y guardamonte
+    for (const s of [-1, 1]) { const l = b(k2, .012, .012, .26, s * .03, -.02, -.44, .06); l.rotation.y = s * .05; b(k0, .02, .02, .03, s * .037, -.012, -.57); } b(k1, .07, .024, .03, 0, -.01, -.315); // bípode plegado
+    c(k0, .017, .2, 0, .128, -.06); c(k0, .027, .09, 0, .128, -.2, .029); c(k0, .022, .06, 0, .128, .06, .019); c(lens, .024, .004, 0, .128, -.246); c(k2, .0225, .006, 0, .128, .03); c(k2, .02, .02, 0, .128, -.06); b(k2, .017, .024, .02, 0, .152, -.06); b(k2, .024, .017, .02, .018, .128, -.06); for (const z of [-.12, .01]) b(k1, .018, .034, .022, 0, .102, z); // mira
+    const bolt = b(k2, .05, .014, .016, .05, .05, .06); mesh(new THREE.SphereGeometry(.013, 8, 6), k2, .026, 0, 0, bolt); g.userData.bolt = bolt;
+    b(k1, .038, .11, .1, 0, -.075, -.07, .06, mag); b(k2, .042, .014, .106, 0, -.13, -.067, .06, mag); g.userData.muzzle = V(0, .045, -.98);
   } else {
     b(edge, .032, .036, .2, 0, .035, -.06); b(steel, .03, .028, .17, 0, .008, -.05); b(poly, .032, .11, .048, 0, -.045, .028, .22); c(steel, .008, .02, 0, .038, -.168);
     b(sight, .008, .014, .008, 0, .06, -.15); for (const s of [-1, 1]) b(steel, .007, .013, .01, s * .0095, .059, .03); b(steel, .01, .006, .05, 0, -.03, -.03);
@@ -529,7 +536,7 @@ function sound(k, e, vol = 1) {
   }
   switch (k) {
     case 'ak': hiss(dest, 'lowpass', 5200, .17, .75, 0, 500); tone(dest, 'triangle', 190, 48, .12, .7); break;
-    case 'sniper': hiss(dest, 'lowpass', 7000, .6, 1, 0, 180); tone(dest, 'triangle', 150, 30, .3, 1); hiss(dest, 'bandpass', 2500, .05, .25, .55); hiss(dest, 'bandpass', 1900, .05, .25, .8); break;
+    case 'sniper': hiss(dest, 'lowpass', 7000, .6, 1, 0, 180); tone(dest, 'triangle', 150, 30, .3, 1); tone(dest, 'sine', 70, 24, .5, .8); hiss(dest, 'bandpass', 2300, .05, .22, .12); break;
     case 'pistol': hiss(dest, 'lowpass', 6500, .11, .55, 0, 900); tone(dest, 'triangle', 280, 80, .08, .5); break;
     case 'step': hiss(dest, 'lowpass', 900, .07, .22 * vol, 0, 250); hiss(dest, 'bandpass', 1900, .03, .06); break;
     case 'jump': hiss(dest, 'bandpass', 700, .1, .12); break;
@@ -547,7 +554,7 @@ function sound(k, e, vol = 1) {
 
 // ---------- Efectos ----------
 // Todo se crea una vez y se recicla
-const puffs = [], PUFFS = 260, mtx = new THREE.Matrix4(), dummy = new THREE.Object3D();
+const puffs = [], PUFFS = 520, mtx = new THREE.Matrix4(), dummy = new THREE.Object3D();
 const puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial(), PUFFS);
 puffMesh.setColorAt(0, new THREE.Color()); puffMesh.frustumCulled = false; puffMesh.count = 0; puffMesh.visible = false; scene.add(puffMesh);
 function puff(p, n, color, k = 1, size = .04) {
@@ -558,6 +565,12 @@ function puff(p, n, color, k = 1, size = .04) {
 const BLOOD = [0x8f0a0a, 0xb01212, 0x6d0606].map(c => new THREE.Color(c));
 function blood(p, d) {
   for (let i = 0; i < 42 && puffs.length < PUFFS; i++) { const life = rnd(.9, 1.7); puffs.push({ p: p.clone(), v: d.clone().multiplyScalar(rnd(-.8, 2.6)).add(V(rnd(-1.5, 1.5), rnd(.2, 2.8), rnd(-1.5, 1.5))), c: pick(BLOOD), size: rnd(.018, .05), life, max: life, drop: true }); }
+}
+// Explosión amarilla del Barrett: bolas de fuego que se inflan y se apagan, más chispas que caen
+const FIRE = [0xfff04a, 0xffe62e, 0xffdc1e, 0xffc400, 0xffa800].map(c => new THREE.Color(c));
+function boom(p, d, k = 1) {
+  for (let i = 0; i < 34 * k && puffs.length < PUFFS; i++) { const life = rnd(.22, .55); puffs.push({ p: p.clone().add(V(rnd(-.06, .06), rnd(-.06, .06), rnd(-.06, .06))), v: d.clone().multiplyScalar(rnd(.3, 2.4)).add(V(rnd(-1.6, 1.6), rnd(-.8, 2.2), rnd(-1.6, 1.6))), c: pick(FIRE), size: rnd(.1, .3) * k, life, max: life, fire: true }); }
+  for (let i = 0; i < 34 * k && puffs.length < PUFFS; i++) { const life = rnd(.35, .8); puffs.push({ p: p.clone(), v: d.clone().multiplyScalar(rnd(1, 5)).add(V(rnd(-3.6, 3.6), rnd(-.5, 4.6), rnd(-3.6, 3.6))), c: FIRE[1 + (i & 3)], size: rnd(.018, .045), life, max: life, drop: true }); }
 }
 const trailGeo = new THREE.CylinderGeometry(.012, .012, 1, 5).rotateX(Math.PI / 2);
 const trails = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ color: 0xffe3b0, transparent: true })); m.visible = false; scene.add(m); return { m, life: 0 }; });
@@ -575,8 +588,8 @@ function hole(p, n) {
 function updateFx(dt) {
   for (const t of trails) if (t.life > 0) { t.life -= dt; t.m.visible = t.life > 0; t.m.material.opacity = Math.max(0, t.life / .07 * .6); }
   if (!puffs.length) { puffMesh.visible = false; return; }
-  for (let i = puffs.length - 1; i >= 0; i--) { const f = puffs[i]; f.life -= dt; if (f.life <= 0) { puffs[i] = puffs[puffs.length - 1]; puffs.pop(); continue; } f.v.y -= (f.drop ? 9 : 5) * dt; f.p.addScaledVector(f.v, dt); if (f.drop && f.p.y < .02) { f.p.y = .02; f.v.set(0, 0, 0); } }
-  puffs.forEach((f, i) => { const k = f.size * (f.drop ? Math.min(1, f.life * 3) : f.life / f.max); puffMesh.setMatrixAt(i, mtx.makeScale(k, k, k).setPosition(f.p)); puffMesh.setColorAt(i, f.c); });
+  for (let i = puffs.length - 1; i >= 0; i--) { const f = puffs[i]; f.life -= dt; if (f.life <= 0) { puffs[i] = puffs[puffs.length - 1]; puffs.pop(); continue; } f.v.y -= (f.fire ? -1.5 : f.drop ? 9 : 5) * dt; f.p.addScaledVector(f.v, dt); if (f.drop && f.p.y < .02) { f.p.y = .02; f.v.set(0, 0, 0); } }
+  puffs.forEach((f, i) => { const k = f.size * (f.fire ? Math.sin(Math.min(1, f.life / f.max * 1.25) * 2.6) : f.drop ? Math.min(1, f.life * 3) : f.life / f.max); puffMesh.setMatrixAt(i, mtx.makeScale(k, k, k).setPosition(f.p)); puffMesh.setColorAt(i, f.c); });
   puffMesh.count = puffs.length; puffMesh.visible = puffs.length > 0; puffMesh.instanceMatrix.needsUpdate = puffMesh.instanceColor.needsUpdate = true;
 }
 
@@ -665,9 +678,14 @@ function tryFire(e) {
     if (victim !== me) puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, 7, .035); // polvo de la ropa
     hurt(victim, e, w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1), zone === 'head', p, d);
   } else if (wall.hit) { puff(p, wall.n, { dirt: 0x8d6a45, wood: 0xc79a62, sand: 0xd8c08c }[wall.kind] || 0xcfcac6, wall.kind === 'sand' ? 9 : 4); if (wall.kind !== 'sand') hole(p, wall.n); }
+  if (w.scope) { // Barrett: revienta donde pega y suelta fuego por la boca. Nunca encima de la cámara de J1
+    if (victim ? victim !== me : wall.hit) boom(p, victim ? d.clone().negate() : wall.n);
+    if (e !== me) boom(from.clone().addScaledVector(d, .5), d, .7);
+    else if (!zoom) boom(o.clone().addScaledVector(d, 2.6).addScaledVector(side, .42).add(V(0, -.36, 0)), d.clone().multiplyScalar(1.6), .7);
+  }
   e.punch += w.kick * (e.bot ? .25 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
-  flashLight.position.copy(from); flashLight.intensity = 14; sound(e.weapon, e);
-  if (e === me) { vm.kick = 1; flash.visible = true; flash.rotation.z = rnd(6); flashT = .04; }
+  flashLight.position.copy(from); flashLight.intensity = w.scope ? 34 : 14; flashLight.color.setHex(w.scope ? 0xffd21f : 0xffc070); sound(e.weapon, e);
+  if (e === me) { vm.kick = 1; flash.visible = true; flash.rotation.z = w.scope ? 0 : rnd(6); flash.scale.set(...(w.scope ? [4.2, 1.7, 1.7] : [1, 1, 1])); flash.material.color.setHex(w.scope ? 0xffdc1e : 0xffd98a); flashT = w.scope ? .07 : .04; }
   for (const b of ents) if (b.bot && b.alive && b.team !== e.team && !b.ai.target && b.pos.distanceTo(e.pos) < 26 && Math.random() < .3) { b.ai.last = e.pos.clone(); b.ai.path = []; }
   return true;
 }
@@ -789,7 +807,7 @@ function view(dt) {
   vm.root.position.set(x + Math.cos(t / 2) * .012 * bob + vm.sway.x, y - Math.abs(Math.sin(t / 2)) * .014 * bob - vm.swap * .28 - rl * .05 + vm.sway.y, w.hold[2] + vm.kick * (w.scope ? .1 : .045) - a * .1);
   vm.root.rotation.set(vm.kick * (w.scope ? .12 : .035) + rl * .45 - vm.swap * .7, .04 * (1 - a), rl * -.5);
   g.userData.mag.position.set(0, -mg * .3, mg * .06);
-  if (g.userData.bolt) { const q = clamp(1 - (me.next - now) / w.rate, 0, 1); g.userData.bolt.position.z = .06 + (q > .35 && q < .85 && !vm.swap ? Math.sin((q - .35) * 6.28) * .08 : 0); }
+  if (g.userData.bolt) { const q = clamp(1 - (me.next - now) / w.rate, 0, 1); g.userData.bolt.position.z = .06 + (q < .16 && !vm.swap ? Math.sin(q / .16 * Math.PI) * .08 : 0); }
   if (flashT > 0) { flashT -= dt; g.add(flash); flash.position.copy(g.userData.muzzle); } else flash.visible = false;
 }
 
