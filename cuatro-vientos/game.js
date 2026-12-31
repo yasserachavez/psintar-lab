@@ -426,7 +426,7 @@ function puff(p, n, color, k = 1, size = .04) {
   const c = new THREE.Color(color);
   for (let i = 0; i < k && puffs.length < PUFFS; i++) puffs.push({ p: p.clone(), v: n.clone().multiplyScalar(rnd(.6, 2.2)).add(V(rnd(-1, 1), rnd(1.4), rnd(-1, 1))), c, size: size * rnd(.6, 1.5), life: .5, max: .5 });
 }
-// Sangre al caer un enemigo: gotas que salen en la dirección del disparo, caen y se quedan un momento en el piso
+// Sangre al caer cualquier personaje: gotas que salen en la dirección del disparo, caen y se quedan un momento en el piso
 const BLOOD = [0x8f0a0a, 0xb01212, 0x6d0606].map(c => new THREE.Color(c));
 function blood(p, d) {
   for (let i = 0; i < 42 && puffs.length < PUFFS; i++) { const life = rnd(.9, 1.7); puffs.push({ p: p.clone(), v: d.clone().multiplyScalar(rnd(-.8, 2.6)).add(V(rnd(-1.5, 1.5), rnd(.2, 2.8), rnd(-1.5, 1.5))), c: pick(BLOOD), size: rnd(.018, .05), life, max: life, drop: true }); }
@@ -551,7 +551,7 @@ function hurt(v, by, dmg, hs, at, dir) {
   if (by === me) { hitA = 1; $('hit').style.color = hs ? '#ffd166' : '#fff'; sound(hs ? 'head' : 'hit'); }
   if (v.bot && !v.ai.target) { v.ai.last = by.pos.clone(); v.ai.path = []; v.ai.alert = now + 1.5; v.ai.lookAt = by.pos.clone(); }
   if (v.hp > 0) return;
-  if (v.team === 1) blood(at, dir);
+  blood(at, dir);
   v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = .001; v.body.g.visible = true; v.fall = pick([-1, 1]);
   const d = document.createElement('div'), s = (t, c) => { const q = document.createElement('span'); q.textContent = t; q.className = c; d.append(q); };
   s(by.name, 't' + by.team); s(`  ${WEAPONS[by.weapon].name}${hs ? ' (cabeza)' : ''}  `, ''); s(v.name, 't' + v.team); $('feed').append(d); while ($('feed').children.length > 5) $('feed').firstChild.remove(); setTimeout(() => d.remove(), 6000);
