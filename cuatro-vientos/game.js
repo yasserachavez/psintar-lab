@@ -61,29 +61,13 @@ function tex(size, draw) {
 const speckle = (g, s, n, cols, max) => { for (let i = 0; i < n; i++) { g.fillStyle = pick(cols); g.globalAlpha = rnd(.05, .3); const r = rnd(1, max); g.fillRect(rnd(s), rnd(s), r, r); } g.globalAlpha = 1; };
 const T = {
   snow: tex(512, (g, s) => { g.fillStyle = '#eee8f2'; g.fillRect(0, 0, s, s); speckle(g, s, 2600, ['#fff', '#cfc8e2', '#ddd3e6'], 9); }),
-  steel: tex(256, (g, s) => {
-    for (let x = 0; x < s; x++) { const k = Math.sin(x / s * Math.PI * 16); const v = 205 + clamp(k * 3, -1, 1) * 38; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, s); }
-    g.fillStyle = 'rgba(60,40,60,.4)'; g.fillRect(0, 0, s, 9); g.fillRect(0, s - 11, s, 11); g.fillRect(0, 0, 4, s); g.fillRect(s - 4, 0, 4, s);
-    speckle(g, s, 260, ['#7a4a3a', '#5b4550'], 3);
-  }),
-  brick: tex(256, (g, s) => {
-    g.fillStyle = '#8d6f80'; g.fillRect(0, 0, s, s);
-    for (let y = 0; y < 16; y++) for (let x = -1; x < 8; x++) { g.fillStyle = `hsl(${rnd(345, 362)},${rnd(28, 42)}%,${rnd(36, 48)}%)`; g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 16 + 1, 30, 14); }
-  }),
-  concrete: tex(256, (g, s) => { g.fillStyle = '#aaa1b6'; g.fillRect(0, 0, s, s); speckle(g, s, 1400, ['#7d7490', '#c9c2d2', '#8f86a0'], 3); g.fillStyle = 'rgba(70,55,90,.4)'; g.fillRect(0, 0, s, 3); g.fillRect(0, 0, 3, s); }),
-  wood: tex(256, (g, s) => {
-    g.fillStyle = '#c58b56'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 6; i++) { g.fillStyle = `hsl(28,45%,${rnd(48, 60)}%)`; g.fillRect(0, i * s / 6 + 2, s, s / 6 - 4); for (let k = 0; k < 7; k++) { g.fillStyle = 'rgba(80,45,25,.22)'; g.fillRect(0, i * s / 6 + rnd(4, 38), s, 1.5); } }
-    g.strokeStyle = '#8d5a33'; g.lineWidth = 26; g.strokeRect(13, 13, s - 26, s - 26);
-    g.lineWidth = 20; g.beginPath(); g.moveTo(24, 24); g.lineTo(s - 24, s - 24); g.stroke();
-  }),
-  stripes: tex(256, (g, s) => { g.fillStyle = '#f4ede8'; g.fillRect(0, 0, s, s); g.fillStyle = '#e8482c'; for (let i = -4; i < 8; i += 2) { g.beginPath(); g.moveTo(i * 43, s); g.lineTo((i + 1) * 43, s); g.lineTo((i + 4) * 43, 0); g.lineTo((i + 3) * 43, 0); g.fill(); } speckle(g, s, 300, ['#54405f'], 3); }),
+  plaster: tex(256, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); speckle(g, s, 900, ['#d8d0e4', '#e6dff0'], 4); }),
 };
 const M = {};
-for (const k in T) M[k] = new THREE.MeshStandardMaterial({ map: T[k], roughness: k === 'steel' ? .6 : .92 });
+for (const k in T) M[k] = new THREE.MeshStandardMaterial({ map: T[k], roughness: .92 });
 const flat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...o });
 M.white = flat(0xf7f1f7, { roughness: 1 });
-M.lamp = new THREE.MeshBasicMaterial({ color: 0xffe2a0 });
+M.block = flat(0xf3e9f2, { map: T.plaster, roughness: .95 }); M.wall = flat(0xa994c4, { map: T.plaster, roughness: .95 }); M.cover = flat(0x5a3f78, { roughness: .9 });
 M.dark = flat(0x2d2838); M.metal = flat(0x4a4656, { metalness: .5, roughness: .45 });
 
 // Cajas del mundo: lo visible y lo que choca
@@ -99,7 +83,7 @@ function tiled(w, h, d, tile) {
   return g;
 }
 function block(x, y, z, w, h, d, mat, tile, kind = 'stone') { solid(x, y, z, w, h, d, kind); return mesh(tiled(w, h, d, tile), mat, x, y + h / 2, z); }
-const snowCap = (x, y, z, w, d, t = .16) => mesh(new THREE.BoxGeometry(w + .12, t, d + .12), M.white, x, y + t / 2 - .02, z);
+
 
 // --- Suelo, horizonte y cielo
 {
@@ -123,89 +107,28 @@ const snowCap = (x, y, z, w, d, t = .16) => mesh(new THREE.BoxGeometry(w + .12, 
   }
 }
 
-// --- Muros del puerto
+// --- Mapa minimalista: muro, cuatro bloques, cuadrado central y ocho coberturas
 for (const s of [-1, 1]) {
-  block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.concrete, 3); snowCap(s * (HX + .5), 4.2, 0, 1, HZ * 2 + 2);
-  block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.concrete, 3); snowCap(0, 4.2, s * (HZ + .5), HX * 2, 1);
+  block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.wall, 4);
+  block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.wall, 4);
 }
-
-// --- Los cuatro bloques: dos de contenedores, un almacén y una cámara frigorífica
-const BX = 10.75, BZ = 11.25, BW = 12.5, BD = 13.5;
-{
-  const palette = [0xd9442b, 0x1f9a95, 0xe5a52c, 0xd9442b, 0x3f5fa8, 0xe9dfe0].map(c => new THREE.Color(c));
-  const stack = (bx, bz) => {
-    solid(bx, 0, bz, BW, 5.3, BD, 'metal');
-    const im = new THREE.InstancedMesh(tiled(6.2, 2.6, 2.66, 2.6), M.steel, 20), m = new THREE.Matrix4();
-    let i = 0;
-    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) for (let z = 0; z < 5; z++) {
-      m.setPosition(bx + (x - .5) * 6.26 - Math.sign(x - .5) * rnd(.12), 1.3 + y * 2.63, bz + (z - 2) * 2.7);
-      im.setMatrixAt(i, m); im.setColorAt(i++, pick(palette));
-    }
-    im.castShadow = im.receiveShadow = true; scene.add(im);
-    mesh(new THREE.BoxGeometry(BW - .5, 5.1, BD - .4), M.dark, bx, 2.55, bz);
-    snowCap(bx, 5.25, bz, BW - .2, BD - .2, .2);
-  };
-  stack(-BX, -BZ); stack(BX, BZ);
-  // Almacén de ladrillo
-  block(BX, 0, -BZ, BW, 5, BD, M.brick, 2);
-  const roof = mesh(new THREE.CylinderGeometry(BW * .6, BW * .6, BD + .8, 3, 1), M.white, BX, 5, -BZ); roof.rotation.set(Math.PI / 2, 0, 0); roof.rotation.order = 'YXZ'; roof.scale.set(1, 1, .5); roof.rotation.x = -Math.PI / 2; roof.position.y = 6.5;
-  // Cámara frigorífica con depósitos
-  block(-BX, 0, BZ, BW, 4.6, BD, M.concrete, 4.6); snowCap(-BX, 4.6, BZ, BW, BD);
-  for (const o of [-3.6, 0, 3.6]) { mesh(new THREE.CylinderGeometry(1.5, 1.5, 3, 18), flat(0x1f9a95), -BX, 6.1, BZ + o); mesh(new THREE.SphereGeometry(1.5, 18, 8, 0, 7, 0, 1.57), M.white, -BX, 7.6, BZ + o); }
-  // Ventanas, portones y franja de color
-  const win = new THREE.MeshBasicMaterial({ color: 0xffc67a });
-  for (const [bx, bz, frame] of [[BX, -BZ, M.white], [-BX, BZ, flat(0xe8482c)]]) for (const s of [-1, 1]) {
-    for (const o of [-4.2, 0, 4.2]) {
-      mesh(new THREE.BoxGeometry(.12, 1.15, 1.75), frame, bx + s * (BW / 2 + .02), 3.4, bz + o); mesh(new THREE.BoxGeometry(.14, .85, 1.4), win, bx + s * (BW / 2 + .04), 3.4, bz + o, scene, false);
-    }
-    mesh(new THREE.BoxGeometry(4.2, 3, .12), frame, bx, 1.5, bz + s * (BD / 2 + .02)); mesh(tiled(3.8, 2.8, .14, 1.4), M.steel, bx, 1.4, bz + s * (BD / 2 + .04));
-  }
+// Cada bloque es una L con la esquina interior recortada: entre los cuatro forman una plaza.
+// La franja de color identifica cada bloque para orientarse.
+const BX = 10.75, BZ = 11.25, BW = 12.5, BD = 13.5, CUT = 2.6, BH = 3.4;
+for (const [sx, sz, color] of [[-1, -1, 0xe8482c], [1, -1, 0x1f9a95], [-1, 1, 0xe5a52c], [1, 1, 0x4a4fb0]]) {
+  const band = flat(color);
+  const part = (x, z, w, d) => { block(sx * x, 0, sz * z, w, BH, d, M.block, 4); mesh(new THREE.BoxGeometry(w + .06, .3, d + .06), band, sx * x, BH - .3, sz * z); };
+  part(BX + CUT / 2, BZ, BW - CUT, BD);
+  part(BX - BW / 2 + CUT / 2, BZ + CUT / 2, CUT, BD - CUT);
 }
-
-// --- Plataforma central con la rosa de los vientos
-const mast = new THREE.Group();
-{
-  block(0, 0, 0, 4.4, 1.9, 4.4, M.concrete, 2.2);
-  mesh(tiled(4.5, .3, 4.5, 1.4), M.stripes, 0, 1.76, 0);
-  solid(0, 1.9, 0, .5, 5, .5, 'metal');
-  mesh(new THREE.CylinderGeometry(.16, .24, 5.4, 10), M.metal, 0, 4.6, 0);
-  mast.position.y = 7.2; scene.add(mast);
-  const coral = flat(0xe8482c);
-  for (let i = 0; i < 4; i++) { const a = new THREE.Group(); a.rotation.y = i * Math.PI / 2; mast.add(a); mesh(new THREE.BoxGeometry(.12, .12, 1.8), M.metal, 0, 0, .9, a); const c = mesh(new THREE.ConeGeometry(.32, .9, 4), i % 2 ? coral : M.white, 0, 0, 2, a); c.rotation.x = Math.PI / 2; }
-  mesh(new THREE.SphereGeometry(.34, 16, 12), M.lamp, 0, .45, 0, mast, false);
-  const l = new THREE.PointLight(0xffc27a, 30, 18, 1.8); l.position.set(0, 7.4, 0); scene.add(l);
-}
-
-// --- Coberturas, simétricas respecto al centro
-const both = f => { f(1); f(-1); };
-const crate = (x, z, s = 1.25, y = 0) => { block(x, y, z, s, s, s, M.wood, 0, 'wood'); if (!y) snowCap(x, s, z, s, s, .07); };
-const wall = (x, z, w, d, h = 1.1) => { block(x, 0, z, w, h, d, M.stripes, 1.4); snowCap(x, h, z, w, d, .08); };
-const drum = (x, z, c) => { solid(x, 0, z, .8, 1.15, .8, 'metal'); mesh(new THREE.CylinderGeometry(.42, .42, 1.15, 16), flat(c), x, .575, z); mesh(new THREE.CylinderGeometry(.44, .44, .08, 16), M.white, x, 1.17, z); };
-both(s => {
-  crate(s * 2.85, 0, 1); // escalón para subir a la plataforma
-  crate(s * -2.9, s * 11.5, 1.35); drum(s * -1.7, s * 11.7, 0x1f9a95);
-  wall(s * 2.6, s * 16.5, 3, .6);
-  crate(s * 22, s * 7.5, 1.5); crate(s * 23.2, s * 6.2, 1.1); drum(s * 18, s * 2, 0xe5a52c);
-  wall(s * 19.3, s * -11, 3.2, .6); crate(s * 23, s * -16, 1.35); crate(s * 23, s * -17.4, 1.35);
-  crate(s * 11, s * -3.3, 1.35); wall(s * 9, s * 1.6, .6, 2.6);
-  wall(s * -9, s * 21.5, 4, .7); wall(s * 10, s * 21.5, 4, .7);
-  crate(s * 16.5, s * 24, 1.6); crate(s * -19, s * 22, 1.5); drum(s * -20.3, s * 22, 0xd9442b);
-});
-// Farolas en las esquinas de los bloques
-for (const x of [-1, 1]) for (const z of [-1, 1]) {
-  const px = x * 4.35, pz = z * 9;
-  mesh(new THREE.BoxGeometry(.5, .1, .1), M.metal, px, 4.1, pz); mesh(new THREE.ConeGeometry(.3, .26, 12, 1, true), M.metal, px - x * .25, 4.05, pz); mesh(new THREE.SphereGeometry(.12, 10, 8), M.lamp, px - x * .25, 3.95, pz, scene, false);
-  if (!isTouch) { const l = new THREE.PointLight(0xffb56a, 12, 9, 1.8); l.position.set(px - x * .6, 3.7, pz); scene.add(l); }
-}
-// Montículos de nieve al pie de los muros (solo decorado)
-{
-  const im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), M.white, 90), o = new THREE.Object3D();
-  for (let i = 0; i < 90; i++) {
-    if (i < 60) { const side = i % 4; o.position.set(side < 2 ? (side ? 1 : -1) * HX : rnd(-HX, HX), 0, side < 2 ? rnd(-HZ, HZ) : (side === 2 ? 1 : -1) * HZ); }
-    else o.position.set(pick([-1, 1]) * (BX + pick([-1, 1]) * BW / 2), 0, pick([-1, 1]) * (BZ + rnd(-6, 6)));
-    o.scale.set(rnd(.4, .9), rnd(.12, .3), rnd(.5, 1.3)); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
-  }
-  im.receiveShadow = true; scene.add(im);
+// Cuadrado central, con un escalón a cada lado para subir
+block(0, 0, 0, 4.4, 1.9, 4.4, M.block, 4);
+const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover);
+for (const s of [-1, 1]) {
+  cover(s * 2.8, 0, 1.2, 1.8, .95);
+  cover(s * 20.5, s * 5, 2.4, 1.1, 1.3);
+  cover(s * 20.5, s * -9, 1.1, 2.4, 1.3);
+  cover(s * -5, s * 21, 3, .8, 1.15);
 }
 // Nevada
 const flakes = (() => {
@@ -418,7 +341,7 @@ function updateFx(dt) {
   }
   const a = flakes.geometry.attributes.position;
   for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * (1 + i % 5 * .2), x = a.getX(i) + dt * .7; if (y < 0) y += 16; if (x > 26) x -= 52; a.setY(i, y); a.setX(i, x); }
-  a.needsUpdate = true; mast.rotation.y += dt * .5;
+  a.needsUpdate = true;
 }
 
 // ---------- Primera persona ----------
