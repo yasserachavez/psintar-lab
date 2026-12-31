@@ -484,7 +484,7 @@ function newMatch() {
     for (let i = 1; i < SIZES[0]; i++) ents.push(newEnt(0, NAMES[0][i - 1], true));
     for (let i = 0; i < SIZES[1]; i++) ents.push(newEnt(1, NAMES[1][i], true));
   }
-  score = [0, 0]; swapped = false; $('feed').textContent = ''; newRound();
+  score = [0, 0]; swapped = false; newRound();
 }
 function newRound() {
   const count = [0, 0];
@@ -553,9 +553,7 @@ function hurt(v, by, dmg, hs, at, dir) {
   if (v.hp > 0) return;
   blood(at, dir);
   v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = .001; v.body.g.visible = true; v.fall = pick([-1, 1]);
-  const d = document.createElement('div'), s = (t, c) => { const q = document.createElement('span'); q.textContent = t; q.className = c; d.append(q); };
-  s(by.name, 't' + by.team); s(`  ${WEAPONS[by.weapon].name}${hs ? ' (cabeza)' : ''}  `, ''); s(v.name, 't' + v.team); $('feed').append(d); while ($('feed').children.length > 5) $('feed').firstChild.remove(); setTimeout(() => d.remove(), 6000);
-  if (v === me) { zoom = 0; say('Has caído', `Te eliminó ${by.name}. Sigues la ronda con tu equipo.`, 3); }
+  if (v === me) zoom = 0;
   const n = [0, 1].map(t => ents.filter(e => e.team === t && e.alive).length); if (!n[0]) endRound(1); else if (!n[1]) endRound(0);
 }
 
@@ -572,7 +570,7 @@ function bot(e, dt) {
     }
     if (best && best !== a.target) { a.react = now + L.react * rnd(.7, 1.4); a.ex = rnd(-1, 1) * L.err * 2.2; a.ey = rnd(-1, 1) * L.err; a.head = Math.random() < .12 + cfg.diff * .12; }
     if (a.target && !best) { a.path = []; }
-    a.target = best; if (best) { a.last = best.pos.clone(); best.spotted = now + .5; }
+    a.target = best; if (best) { a.last = best.pos.clone(); }
   }
   let wx = 0, wz = 0, duck = false, ty = e.yaw, tp = 0, speed = w.speed * .9;
   if (a.target?.alive) {
@@ -665,12 +663,7 @@ function view(dt) {
 
 // ---------- HUD ----------
 const cache = {}, put = (id, v) => { if (cache[id] !== v) { cache[id] = v; $(id).textContent = v; } };
-const mapC = $('map').getContext('2d'), S = 4.6; let mapT = 0, crossG = -1;
-const mapBase = document.createElement('canvas'); mapBase.width = 240; mapBase.height = 280; // plano fijo, dibujado una vez
-{
-  const g = mapBase.getContext('2d'); g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, 0, 240, 280); g.translate(120, 140);
-  for (const b of solids) { if (b.y0 > 0) continue; g.fillStyle = b.y1 > 3 ? '#6e6e6e' : '#444'; g.fillRect(b.x0 * S, b.z0 * S, (b.x1 - b.x0) * S, (b.z1 - b.z0) * S); }
-}
+let hudT = 0, crossG = -1;
 function hud() {
   if (!me) return; const w = WEAPONS[me.weapon], a = me.ammo[me.weapon];
   put('hp', String(me.hp)); $('bar').firstChild.style.width = me.hp + '%';
@@ -689,19 +682,7 @@ function overlay(dt) {
     const mv = Math.hypot(me.vel.x, me.vel.z) / 5.4, s = w.spread + w.move * mv * mv + (me.ground ? 0 : .09), g = Math.round(4 + s * innerHeight / (2 * Math.tan(.654)) * (me.duck ? .7 : 1));
     if (g !== crossG) (crossG = g, [[g, -1, 9, 2], [-g - 9, -1, 9, 2], [-1, g, 2, 9], [-1, -g - 9, 2, 9]].forEach(([x, y, W, H], i) => { c.children[i].style.cssText = `width:${W}px;height:${H}px;transform:translate(${x}px,${y}px)`; }));
   }
-  if ((mapT -= dt) > 0) return; mapT = .08; hud();
-  const g = mapC; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 240, 280); g.translate(120, 140);
-  // El mapa se orienta con tu lado siempre abajo
-  if (swapped) g.rotate(Math.PI);
-  g.drawImage(mapBase, -120, -140);
-  for (const e of ents) {
-    if (!e.alive || (e.team && !(e.spotted > now))) continue;
-    g.save(); g.translate(e.pos.x * S, e.pos.z * S); g.rotate(-e.yaw); g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath();
-    // Sin color, se distinguen por forma: J1 triángulo relleno, compañero triángulo hueco, enemigo aspa
-    if (e.team) { g.moveTo(-7, -7); g.lineTo(7, 7); g.moveTo(7, -7); g.lineTo(-7, 7); g.stroke(); }
-    else { g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(-8, 8); g.closePath(); if (e === me) g.fill(); else { g.fillStyle = '#000'; g.fill(); g.stroke(); } }
-    g.restore();
-  }
+  if ((hudT -= dt) <= 0) { hudT = .08; hud(); }
 }
 function board(on) {
   $('board').hidden = !on; if (!on) return;
@@ -728,7 +709,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; if (!isTouch) readKeys(); if (e.code === 'Tab' && phase !== 'end') board(false); });
 addEventListener('mousedown', e => {
-  if (!playing || isTouch || e.target.closest('#touch')) return; e.preventDefault();
+  if (!playing || isTouch || e.target.closest('#touch, #pause')) return; e.preventDefault();
   if (!locked) { lock(); if (!dragLook) return; }
   if (e.button === 0) { input.fire = input.trigger = true; } if (e.button === 2) aim(true);
 });
@@ -754,7 +735,7 @@ if (isTouch) {
       if (k === 'jump') { input.jump = true; setTimeout(() => { input.jump = false; }, 140); }
       if (k === 'crouch') { input.crouch = !input.crouch; e.target.classList.toggle('on', input.crouch); }
       if (k === 'aim') WEAPONS[me.weapon].scope ? aim(true) : aim(!zoom);
-      if (k === 'reload') reload(me); if (k === 'next') cycle(1); if (k === 'pause') pause(); return;
+      if (k === 'reload') reload(me); if (k === 'next') cycle(1); return;
     }
     if (e.clientX < innerWidth * .45 && !stick) { stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; S.hidden = false; S.style.left = e.clientX + 'px'; S.style.top = e.clientY + 'px'; S.firstElementChild.style.transform = ''; }
     else if (!eye) eye = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -772,15 +753,15 @@ function seg(id, get, set) { const b = [...$(id).children], draw = () => b.forEa
 seg('diff', () => cfg.diff, i => { cfg.diff = i; });
 for (const k of ['sens', 'vol']) { $(k).value = cfg[k]; $(k).oninput = e => { cfg[k] = +e.target.value; save(); if (out) out.gain.value = cfg.vol; }; }
 function play(fresh) {
-  audioOn(); playing = true; $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !isTouch; document.activeElement?.blur();
+  audioOn(); playing = true; $('menu').hidden = true; $('hud').hidden = $('pause').hidden = false; $('touch').hidden = !isTouch; document.activeElement?.blur();
   if (fresh || !me) newMatch(); lock();
 }
 function pause() {
-  playing = false; dirty = 2; input.fire = false; zoom = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa';
+  playing = false; $('pause').hidden = true; dirty = 2; input.fire = false; zoom = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa';
   $('intro').textContent = `Faro ${score[0]}, Brasa ${score[1]}.`;
   if (document.pointerLockElement) document.exitPointerLock();
 }
-$('play').onclick = () => play(false); $('restart').onclick = () => play(true);
+$('pause').onclick = pause; $('play').onclick = () => play(false); $('restart').onclick = () => play(true);
 
 // Resolución adaptable: solo recorta el extra de las pantallas de alta densidad, nunca baja de un píxel
 // real por píxel de página (ahí se vería borroso), y vuelve a subir cuando el equipo va sobrado

@@ -27,21 +27,20 @@ h1,h2,.num{font-weight:600;letter-spacing:-.01em;line-height:1;margin:0}
 #hurt{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 18vmin 4vmin rgba(0,0,0,.85)}
 #dir{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}
 #dir::before{content:"";position:absolute;left:-34px;top:-120px;width:68px;height:14px;border-top:4px solid #fff;filter:drop-shadow(0 0 1px #000);border-radius:50%}
-#top{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;background:var(--plum);border-radius:2px;overflow:hidden}
-#top>div{padding:4px 14px;text-align:center}
-#top .num{font-size:30px}#top small{display:block;font-size:13px}
-#sA{background:#fff;color:#000;text-shadow:none}#sB{background:#000}
-#clock{min-width:86px}
-#map{position:absolute;left:12px;top:12px;width:120px;height:140px;border-radius:2px}
-#feed{position:absolute;right:12px;top:12px;display:grid;gap:4px;justify-items:end;font-size:14px}
-#feed div{background:var(--plum);padding:3px 9px;border-radius:2px}
+/* Fila superior: todos los paneles miden lo mismo de alto */
+#life,#pause,#top,#ammo{position:absolute;top:12px;height:36px;background:var(--plum);border-radius:2px;display:flex;align-items:center;gap:7px;padding:0 11px;font-size:13px;white-space:nowrap}
+#life .num,#top .num,#ammo .num{font-size:18px;font-variant-numeric:tabular-nums}
+#top small,#life small,#ammo small{font-size:13px}
+#life{left:12px;width:98px;justify-content:space-between}
+#bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.2)}#bar i{display:block;height:100%;background:#fff}
+#pause{position:fixed;left:116px;min-height:0;font-weight:600}#pause:hover{background:#000}
+#top{left:50%;transform:translateX(-50%);padding:0;gap:0;overflow:hidden}
+#top>div{display:flex;align-items:center;gap:7px;height:100%;padding:0 11px}
+#sA{background:#fff;color:#000;text-shadow:none;flex-direction:row-reverse}#sB{background:#000}
+#clock{min-width:104px;justify-content:center}
+#ammo{right:12px}
 .t0{color:#fff;font-weight:700}.t1{color:#b8b8b8}
-#life,#ammo{position:absolute;bottom:14px;background:var(--plum);border-radius:2px;padding:6px 14px 8px}
-#life{left:12px;width:150px}#ammo{right:12px;text-align:right;min-width:150px}
-#life .num,#ammo .num{font-size:44px}
-#ammo small,#life small{font-size:14px;display:block}
-#bar{height:6px;background:rgba(255,255,255,.2);border-radius:3px;overflow:hidden}#bar i{display:block;height:100%;background:#fff}
-#slots{position:absolute;right:12px;bottom:112px;display:grid;gap:3px;font-size:14px;text-align:right}
+#slots{position:absolute;right:12px;bottom:14px;display:grid;gap:3px;font-size:14px;text-align:right}
 #slots span{padding:2px 9px;border-radius:2px;opacity:.65}#slots .on{background:var(--snow);color:var(--ink);opacity:1;text-shadow:none;font-weight:700}
 #msg{position:absolute;left:0;right:0;top:20%;text-align:center;padding:0 16px}
 #msg h2{font-size:clamp(32px,6vw,56px)}#msg p{margin:6px 0 0;font-size:18px}
@@ -67,10 +66,9 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
 #touch button.on{background:#fff;color:#000}
 #stick{position:absolute;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.35)}
 #stick i{position:absolute;left:33px;top:33px;width:42px;height:42px;border-radius:50%;background:var(--snow)}
-.touch #ammo{bottom:auto;top:78px;right:12px;padding:3px 10px 5px;min-width:0}.touch #ammo .num{font-size:28px}
-.touch #slots{display:none}.touch #feed{top:142px}.touch #life{width:112px;padding:3px 10px 7px;bottom:10px}.touch #life .num{font-size:28px}
-.touch #map{width:84px;height:98px}
-@media(max-width:700px){#menu{background:rgba(0,0,0,.82)}#map{width:84px;height:98px}#top>div{padding:4px 9px}#top small{font-size:13px}#clock{min-width:64px}#feed{top:70px}}
+.touch #slots{display:none}
+@media(max-width:700px){#menu{background:rgba(0,0,0,.82)}#top small,#ammo small{display:none}#clock{min-width:54px}#top>div,#ammo,#pause{padding:0 8px}#life{width:76px;padding:0 8px}#pause{left:92px}#life .num,#top .num,#ammo .num{font-size:15px}}
+@media(max-width:480px){#top{left:150px;transform:none}}
 </style>
 </head>
 <body>
@@ -80,9 +78,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
   <div id="cross"><i></i><i></i><i></i><i></i></div>
   <div id="hit"><svg width="26" height="26"><path d="M2 2l7 7M24 2l-7 7M2 24l7-7M24 24l-7-7" stroke="#fff" stroke-width="2.5"/></svg></div>
   <div id="dir"></div>
-  <canvas id="map" width="240" height="280"></canvas>
   <div id="top"><div id="sA"><span class="num" id="nA">0</span><small>Faro</small></div><div id="clock"><span class="num" id="time">2:00</span><small id="alive"></small></div><div id="sB"><span class="num" id="nB">0</span><small>Brasa</small></div></div>
-  <div id="feed"></div>
   <div id="life"><small>Vida</small><span class="num" id="hp">100</span><div id="bar"><i></i></div></div>
   <div id="slots"><span>1 AK-47</span><span>2 Francotirador</span><span>3 Pistola</span></div>
   <div id="ammo"><small id="wname"></small><span class="num" id="mag"></span></div>
@@ -97,8 +93,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
   <button data-k="aim" style="right:116px;bottom:100px">Apuntar</button>
   <button data-k="reload" style="right:92px;bottom:172px">Recarga</button>
   <button data-k="next" style="right:22px;bottom:186px">Arma</button>
-  <button data-k="pause" style="left:12px;top:120px;width:48px;height:44px;border-radius:2px">Menú</button>
 </div>
+<button id="pause" hidden>Menú</button>
 <main id="menu"><div id="card">
   <h1 id="title">2vs4</h1>
   <p id="intro">Un recinto de ladrillo naranja, cuatro bloques iguales y un cruce abierto en medio. Tú y un compañero CPU contra cuatro CPU: elimina al equipo Brasa antes de que acabe el reloj. Gana quien llegue a 8 rondas.</p>
