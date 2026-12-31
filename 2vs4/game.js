@@ -76,20 +76,18 @@ const dirt = tex(512, (g, s) => {
   speckle(g, s, 6500, ['#5a3d24', '#b08a5c', '#6d4a2c', '#c9a878'], 3);
   for (let i = 0; i < 70; i++) { const x = rnd(8, s - 8), y = rnd(8, s - 8), q = rnd(1.5, 4.5); g.fillStyle = 'rgba(50,32,18,.5)'; g.beginPath(); g.ellipse(x + 1, y + 1.5, q, q * .75, 0, 0, 7); g.fill(); g.fillStyle = pick(['#a39382', '#8d7d6c', '#b9a893']); g.beginPath(); g.ellipse(x, y, q, q * .7, 0, 0, 7); g.fill(); }
 });
-// Tablones horizontales con veta, juntas y clavos
-const planks = tex(512, (g, s) => {
-  g.fillStyle = '#2e1c0f'; g.fillRect(0, 0, s, s);
-  for (let y = 0; y < 8; y++) {
-    const cut = rnd(60, s - 60);
-    for (const [x0, x1] of [[0, cut], [cut, s]]) {
-      const L = rnd(43, 57), H = rnd(28, 34), Y = y * 64 + 2; g.fillStyle = `hsl(${H},44%,${L}%)`; g.fillRect(x0 + 1.5, Y, x1 - x0 - 3, 60);
-      for (let k = 0; k < 11; k++) { const v = Y + rnd(4, 56), a = rnd(1, 3); g.strokeStyle = `hsla(${H - 4},50%,${L - 20}%,${rnd(.25, .6)})`; g.lineWidth = rnd(.8, 2); g.beginPath(); for (let x = x0 + 3; x <= x1 - 3; x += 8) g.lineTo(x, clamp(v + Math.sin(x / 40 + k) * a, Y + 1, Y + 59)); g.stroke(); }
-      g.fillStyle = 'rgba(255,230,190,.22)'; g.fillRect(x0 + 1.5, Y, x1 - x0 - 3, 3);
-      g.fillStyle = '#35302d'; for (const x of [x0 + 10, x1 - 10]) for (const d of [15, 45]) { g.beginPath(); g.arc(x, Y + d, 3, 0, 7); g.fill(); }
+// Ladrillo a soga: 16 hiladas con juntas de mortero, sombra abajo y brillo arriba
+const brick = (hue, sat, light, mortar) => tex(512, (g, s) => {
+  g.fillStyle = mortar; g.fillRect(0, 0, s, s); speckle(g, s, 1500, ['#000', '#fff'], 2);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) {
+    const l = light + rnd(-5, 5), c = k => `hsl(${H},${sat}%,${l + k}%)`, H = hue + rnd(-4, 4), Y = y * 32 + 2;
+    for (const X of [x * 64 + (y % 2) * 32 + 2, ...(y % 2 && x === 7 ? [-30] : [])]) {
+      g.fillStyle = c(0); g.fillRect(X, Y, 60, 28); g.fillStyle = c(7); g.fillRect(X, Y, 60, 3); g.fillStyle = c(-9); g.fillRect(X, Y + 25, 60, 3);
     }
   }
+  speckle(g, s, 2500, ['#3a1a0c', '#ffe0c0'], 2.5);
 });
-const T = { floor: dirt, wall: concrete('#9d9d9f', ['#7f7f82', '#b7b7b9', '#8b8b8e']), cover: planks };
+const T = { floor: dirt, wall: concrete('#9d9d9f', ['#7f7f82', '#b7b7b9', '#8b8b8e']), cover: brick(19, 68, 50, '#c9bdb0') };
 const M = {};
 for (const k in T) M[k] = new THREE.MeshLambertMaterial({ map: T[k] });
 const flat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...o });
@@ -158,7 +156,7 @@ function block(x, y, z, w, h, d, mat, tile, kind = 'stone') {
   })).catch(() => {});
 }
 
-// --- Mapa: muros y bloques de cemento gris, coberturas y terrazas de tablones
+// --- Mapa: muros y bloques de cemento gris, coberturas y terrazas de ladrillo naranja
 for (const s of [-1, 1]) {
   block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.wall, 4);
   block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.wall, 4);
@@ -170,9 +168,9 @@ const TER = 3.6, IX = BX - BW / 2, IZ = BZ - BD / 2;
 for (const x of [-1, 1]) for (const z of [-1, 1]) {
   block(x * (BX + TER / 2), 0, z * BZ, BW - TER, 4.6, BD, M.wall, 4);
   block(x * (IX + TER / 2), 0, z * (BZ + TER / 2), TER, 4.6, BD - TER, M.wall, 4);
-  block(x * (IX + TER / 2), 0, z * (IZ + TER / 2), TER, 1.1, TER, M.cover, 2.4, 'wood');
+  block(x * (IX + TER / 2), 0, z * (IZ + TER / 2), TER, 1.1, TER, M.cover, 2.4, 'brick');
 }
-const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover, 2.4, 'wood');
+const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover, 2.4, 'brick');
 for (const s of [-1, 1]) {
   cover(s * -3.2, s * 10, 1.35, 1.35, 1.35); cover(0, s * 15, 3, .6, 2.3); // pantalla alta: evita tiros de base a base
   cover(s * 12, s * -3.2, 1.35, 1.35, 1.35); cover(s * 8.5, s * 2.2, .6, 2.6, 1.1);
@@ -571,7 +569,7 @@ function tryFire(e) {
   if (victim) {
     if (victim !== me) puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, 7, .035); // polvo de la ropa
     hurt(victim, e, w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1), zone === 'head', p, d);
-  } else if (wall.hit) { puff(p, wall.n, { dirt: 0x8d6a45, wood: 0xc79a62 }[wall.kind] || 0xcfcac6, 4); hole(p, wall.n); }
+  } else if (wall.hit) { puff(p, wall.n, { dirt: 0x8d6a45, wood: 0xc79a62, brick: 0xd9743c }[wall.kind] || 0xcfcac6, 4); hole(p, wall.n); }
   e.punch += w.kick * (e.bot ? .25 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
   flashLight.position.copy(from); flashLight.intensity = 14; sound(e.weapon, e);
   if (e === me) { vm.kick = 1; flash.visible = true; flash.rotation.z = rnd(6); flashT = .04; }
