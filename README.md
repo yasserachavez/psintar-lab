@@ -29,5 +29,5 @@ Y abrir `http://localhost:5000/?emu`.
 
 ## 2vs4
 
-`cuatro-vientos/` es un juego aparte: tirador en primera persona por rondas contra bots, en el navegador (Three.js desde CDN, sin compilación).
-Con Pages activo se abre en `/cuatro-vientos/`. En local, `python3 -m http.server 5000` y `http://localhost:5000/cuatro-vientos/`.
+`2vs4/` es un juego aparte: tirador en primera persona por rondas contra bots, en el navegador (Three.js desde CDN, sin compilación).
+Con Pages activo se abre en `/2vs4/`. En local, `python3 -m http.server 5000` y `http://localhost:5000/2vs4/`.
