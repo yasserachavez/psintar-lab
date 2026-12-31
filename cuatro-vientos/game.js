@@ -59,15 +59,19 @@ function tex(size, draw) {
   return t;
 }
 const speckle = (g, s, n, cols, max) => { for (let i = 0; i < n; i++) { g.fillStyle = pick(cols); g.globalAlpha = rnd(.05, .3); const r = rnd(1, max); g.fillRect(rnd(s), rnd(s), r, r); } g.globalAlpha = 1; };
+const concrete = (base, spots) => tex(512, (g, s) => {
+  g.fillStyle = base; g.fillRect(0, 0, s, s); speckle(g, s, 5000, spots, 3);
+  g.fillStyle = 'rgba(50,46,56,.35)'; g.fillRect(0, 0, s, 3); g.fillRect(0, 0, 3, s); // juntas de las losas
+});
 const T = {
-  snow: tex(512, (g, s) => { g.fillStyle = '#eee8f2'; g.fillRect(0, 0, s, s); speckle(g, s, 2600, ['#fff', '#cfc8e2', '#ddd3e6'], 9); }),
-  plaster: tex(256, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); speckle(g, s, 900, ['#d8d0e4', '#e6dff0'], 4); }),
+  floor: concrete('#a9a6a6', ['#8a8788', '#c2bfbe', '#959293']),
+  concrete: concrete('#bdb8b4', ['#9b9693', '#d3cec9', '#a8a39f']),
+  cover: concrete('#8f8b8c', ['#747072', '#a9a5a5']),
 };
 const M = {};
 for (const k in T) M[k] = new THREE.MeshStandardMaterial({ map: T[k], roughness: .92 });
 const flat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...o });
 M.white = flat(0xf7f1f7, { roughness: 1 });
-M.block = flat(0xf3e9f2, { map: T.plaster, roughness: .95 }); M.wall = flat(0xa994c4, { map: T.plaster, roughness: .95 }); M.cover = flat(0x5a3f78, { roughness: .9 });
 M.dark = flat(0x2d2838); M.metal = flat(0x4a4656, { metalness: .5, roughness: .45 });
 
 // Cajas del mundo: lo visible y lo que choca
@@ -87,8 +91,8 @@ function block(x, y, z, w, h, d, mat, tile, kind = 'stone') { solid(x, y, z, w, 
 
 // --- Suelo, horizonte y cielo
 {
-  T.snow.repeat.set(60, 60);
-  const g = mesh(new THREE.PlaneGeometry(500, 500), M.snow, 0, 0, 0); g.rotation.x = -Math.PI / 2; g.castShadow = false;
+  T.floor.repeat.set(125, 125);
+  const g = mesh(new THREE.PlaneGeometry(500, 500), M.floor, 0, 0, 0); g.rotation.x = -Math.PI / 2; g.castShadow = false;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { s: { value: SUN } },
     vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -107,36 +111,24 @@ function block(x, y, z, w, h, d, mat, tile, kind = 'stone') { solid(x, y, z, w, 
   }
 }
 
-// --- Mapa minimalista: muro, cuatro bloques, cuadrado central y ocho coberturas
+// --- Mapa: todo de concreto
 for (const s of [-1, 1]) {
-  block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.wall, 4);
-  block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.wall, 4);
+  block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.concrete, 4);
+  block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.concrete, 4);
 }
-// Cada bloque es una L con la esquina interior recortada: entre los cuatro forman una plaza.
-// La franja de color identifica cada bloque para orientarse.
-const BX = 10.75, BZ = 11.25, BW = 12.5, BD = 13.5, CUT = 2.6, BH = 3.4;
-for (const [sx, sz, color] of [[-1, -1, 0xe8482c], [1, -1, 0x1f9a95], [-1, 1, 0xe5a52c], [1, 1, 0x4a4fb0]]) {
-  const band = flat(color);
-  const part = (x, z, w, d) => { block(sx * x, 0, sz * z, w, BH, d, M.block, 4); mesh(new THREE.BoxGeometry(w + .06, .3, d + .06), band, sx * x, BH - .3, sz * z); };
-  part(BX + CUT / 2, BZ, BW - CUT, BD);
-  part(BX - BW / 2 + CUT / 2, BZ + CUT / 2, CUT, BD - CUT);
-}
-// Cuadrado central, con un escalón a cada lado para subir
-block(0, 0, 0, 4.4, 1.9, 4.4, M.block, 4);
-const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover);
+// Cuatro bloques en molinete: cada brazo de la cruz queda desplazado respecto al de enfrente
+const BLOCKS = [[-17, -5.5, -18, -2], [2, 17, -18, -5.5], [5.5, 17, 2, 18], [-17, -2, 5.5, 18]]; // x0, x1, z0, z1
+for (const [x0, x1, z0, z1] of BLOCKS) block((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, 4.6, z1 - z0, M.concrete, 4);
+// Plataforma central, con un escalón a cada lado para subir
+block(0, 0, 0, 4.4, 1.9, 4.4, M.concrete, 4);
+const cover = (x, z, w, d, h) => block(x, 0, z, w, h, d, M.cover, 4);
 for (const s of [-1, 1]) {
   cover(s * 2.8, 0, 1.2, 1.8, .95);
-  cover(s * 20.5, s * 5, 2.4, 1.1, 1.3);
-  cover(s * 20.5, s * -9, 1.1, 2.4, 1.3);
-  cover(s * -5, s * 21, 3, .8, 1.15);
+  cover(s * 4.7, s * 9, 1.35, 1.35, 1.35); cover(s * .2, s * 14.5, 3, .6, 1.1);
+  cover(s * 12, s * -4.6, 1.35, 1.35, 1.35); cover(s * 9, s * -.3, .6, 2.6, 1.1);
+  cover(s * 22.6, s * 7.5, 1.5, 1.5, 1.5); cover(s * 19.4, s * -9, 3.2, .6, 1.1);
+  cover(s * -9, s * 21.5, 4, .7, 1.1); cover(s * 10, s * 21.5, 4, .7, 1.1);
 }
-// Nevada
-const flakes = (() => {
-  const n = isTouch ? 700 : 1600, p = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { p[i * 3] = rnd(-26, 26); p[i * 3 + 1] = rnd(16); p[i * 3 + 2] = rnd(-30, 30); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: .06, transparent: true, opacity: .85, depthWrite: false })); m.frustumCulled = false; scene.add(m); return m;
-})();
 
 // ---------- Geometría: rayos y choques ----------
 function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
@@ -151,7 +143,7 @@ function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
 }
 function rayWorld(o, d, max = 200) {
   let best = { t: max, hit: false };
-  if (d.y < 0) { const t = -o.y / d.y; if (t < best.t) best = { t, hit: true, n: V(0, 1, 0), kind: 'snow' }; }
+  if (d.y < 0) { const t = -o.y / d.y; if (t < best.t) best = { t, hit: true, n: V(0, 1, 0), kind: 'stone' }; }
   for (const b of solids) {
     const h = rayBox(o, d, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1);
     if (h && h.ax >= 0 && h.t < best.t) { const n = V(); n.setComponent(h.ax, -Math.sign(d.getComponent(h.ax))); best = { t: h.t, hit: true, n, kind: b.kind }; }
@@ -306,7 +298,7 @@ function sound(k, e, vol = 1) {
     case 'ak': hiss(dest, 'lowpass', 5200, .17, .75, 0, 500); tone(dest, 'triangle', 190, 48, .12, .7); break;
     case 'sniper': hiss(dest, 'lowpass', 7000, .6, 1, 0, 180); tone(dest, 'triangle', 150, 30, .3, 1); hiss(dest, 'bandpass', 2500, .05, .25, .55); hiss(dest, 'bandpass', 1900, .05, .25, .8); break;
     case 'pistol': hiss(dest, 'lowpass', 6500, .11, .55, 0, 900); tone(dest, 'triangle', 280, 80, .08, .5); break;
-    case 'step': hiss(dest, 'bandpass', 1500, .09, .13 * vol, 0, 700); hiss(dest, 'bandpass', 2600, .05, .07, .04); break;
+    case 'step': hiss(dest, 'lowpass', 900, .07, .22 * vol, 0, 250); hiss(dest, 'bandpass', 1900, .03, .06); break;
     case 'jump': hiss(dest, 'bandpass', 700, .1, .12); break;
     case 'out': hiss(dest, 'bandpass', 2200, .05, .3); tone(dest, 'square', 900, 500, .03, .06); break;
     case 'in': hiss(dest, 'bandpass', 1500, .06, .4); tone(dest, 'square', 500, 700, .04, .08); break;
@@ -339,9 +331,6 @@ function updateFx(dt) {
     if (f.life <= 0) { scene.remove(f.m); f.m.material.dispose(); fx.splice(i, 1); continue; }
     f.m.material.opacity = f.life / f.max; if (f.v) { f.v.y -= 5 * dt; f.m.position.addScaledVector(f.v, dt); }
   }
-  const a = flakes.geometry.attributes.position;
-  for (let i = 0; i < a.count; i++) { let y = a.getY(i) - dt * (1 + i % 5 * .2), x = a.getX(i) + dt * .7; if (y < 0) y += 16; if (x > 26) x -= 52; a.setY(i, y); a.setX(i, x); }
-  a.needsUpdate = true;
 }
 
 // ---------- Primera persona ----------
@@ -424,7 +413,7 @@ function tryFire(e) {
   if (victim) {
     puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, 7, .035); // plumón de la parka
     hurt(victim, e, w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1), zone === 'head');
-  } else if (wall.hit) { puff(p, wall.n, { snow: 0xffffff, wood: 0xd9a066, metal: 0xffd98a, stone: 0xcfc4d8 }[wall.kind], 4); if (wall.kind !== 'snow') hole(p, wall.n); }
+  } else if (wall.hit) { puff(p, wall.n, 0xcfcac6, 4); hole(p, wall.n); }
   e.punch += w.kick * (e.bot ? .25 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
   flashLight.position.copy(from); flashLight.intensity = 14; sound(e.weapon, e);
   if (e === me) { vm.kick = 1; flash.visible = true; flash.rotation.z = rnd(6); flashT = .04; }
