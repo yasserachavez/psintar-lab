@@ -407,7 +407,7 @@ MAPS.gaza = addMap({ name: 'Gaza', sun: 40, orbit: [27, 15, 31], shot: [17, 21, 
   }
   mesh(merge(veg), painted, 0, 0, 0);
 
-  MAPS.carretera = addMap({ name: 'Carretera', sun: 62, orbit: [21, 13, 48], shot: [7.5, 6.2, 53, -1, 1.5, 18],
+  MAPS.carretera = addMap({ name: 'México', sun: 62, orbit: [21, 13, 48], shot: [7.5, 6.2, 53, -1, 1.5, 18],
     ground: x => Math.abs(x) < SH ? 'stone' : 'grass', lanes: [-13.4, -8, 8, 13.4], mid: x => x, push: s => V(rnd(-12, 12), 0, -s * 51), roam: () => V(pick([-13.4, -7.6, 0, 7.6, 13.4]), 0, rnd(-51, 51)) });
 }
 
