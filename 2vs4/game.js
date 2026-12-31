@@ -174,56 +174,6 @@ for (const s of [-1, 1]) {
 
 for (const [mat, list] of world) mesh(merge(list), mat, 0, 0, 0);
 
-// --- Sopas y gaseosas en el piso de cada base (decorado: no chocan ni paran balas). Marcas inventadas
-{
-  const atlas = tex(512, (g, s) => {
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    // Vaso de sopa: mitad superior
-    g.fillStyle = '#f6f1e4'; g.fillRect(0, 0, s, 256); g.fillStyle = '#5b2a86'; g.fillRect(0, 58, s, 120); g.fillStyle = '#ff9d2e'; g.fillRect(0, 178, s, 12); g.fillRect(0, 46, s, 12);
-    for (const x of [128, 384]) {
-      g.fillStyle = '#fff'; g.font = '900 58px system-ui, sans-serif'; g.fillText('SOPÓN', x, 100); g.font = '700 25px system-ui, sans-serif'; g.fillStyle = '#ffd27a'; g.fillText('listo en 3 min', x, 148);
-      g.strokeStyle = '#ff9d2e'; g.lineWidth = 5; for (let k = 0; k < 3; k++) { g.beginPath(); for (let i = 0; i <= 60; i++) g.lineTo(x - 60 + i * 2, 208 + k * 13 + Math.sin(i / 4) * 4); g.stroke(); }
-    }
-    // Etiqueta de gaseosa
-    g.fillStyle = '#e9ffe2'; g.fillRect(0, 256, s, 128); g.fillStyle = '#0b7a33'; g.fillRect(0, 256, s, 14); g.fillRect(0, 370, s, 14);
-    for (const x of [128, 384]) { g.fillStyle = '#0b7a33'; g.font = 'italic 900 62px system-ui, sans-serif'; g.fillText('LIMAZO', x, 322); }
-    // Muestras de color liso
-    ['#f6f1e4', '#d98a35', '#f3d36b', '#cfd3d8', '#17a045', '#0a6b2c', '#ffffff', '#3f9e3a'].forEach((c, i) => { g.fillStyle = c; g.fillRect(i * 64, 384, 64, 128); });
-  });
-  const FOAM = 0, BROTH = 1, NOODLE = 2, FOIL = 3, GREEN = 4, DEEP = 5, WHITE = 6, ONION = 7;
-  const paint = (g, c) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (c + .5) / 8, .12); return g; };
-  const label = (g, v0, v1) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, v0 + u.getY(i) * (v1 - v0)); return g; };
-  const cyl = (a, b, h, y, open = false, n = 16) => new THREE.CylinderGeometry(a, b, h, n, 1, open).translate(0, y, 0);
-  const soup = lid => {
-    const o = [label(cyl(.1, .072, .2, .1, true), .502, .998), paint(cyl(.072, .072, .004, .003), FOAM), paint(new THREE.TorusGeometry(.1, .007, 6, 18).rotateX(Math.PI / 2).translate(0, .2, 0), FOAM)];
-    if (lid) o.push(paint(cyl(.103, .103, .005, .205), FOIL)); // cerrada
-    else {
-      o.push(paint(cyl(.095, .095, .004, .175), BROTH), paint(cyl(.1, .1, .004, 0).rotateX(-1.15).translate(0, .29, .1), FOIL));
-      for (const [x, z, q] of [[-.03, .01, .045], [.03, -.02, .04], [0, .04, .035], [.01, -.045, .03]]) o.push(paint(new THREE.TorusGeometry(q, .008, 5, 14).rotateX(Math.PI / 2 + x * 4).translate(x, .183, z), NOODLE));
-      for (const [x, z] of [[.05, .04], [-.055, -.03], [.0, 0]]) o.push(paint(new THREE.BoxGeometry(.016, .008, .016).translate(x, .192, z), ONION));
-      o.push(paint(new THREE.BoxGeometry(.016, .2, .006).rotateZ(-.45).translate(.075, .25, -.02), WHITE)); // tenedor
-    }
-    return o;
-  };
-  const bottle = () => [paint(cyl(.055, .055, .1, .05), GREEN), label(cyl(.057, .057, .09, .14, true), .252, .498), paint(cyl(.055, .055, .05, .205), GREEN), paint(cyl(.02, .055, .08, .27), GREEN), paint(cyl(.018, .018, .04, .325), DEEP), paint(cyl(.022, .022, .025, .35), WHITE)];
-  const can = () => [label(cyl(.05, .05, .13, .075, true), .252, .498), paint(cyl(.05, .042, .01, .005), FOIL), paint(cyl(.042, .05, .012, .146), FOIL)];
-  // [pieza, x, z, giro, tumbada]
-  const ITEMS = [['open', -1.3, 23.2, .4], ['open', 1.7, 23.6, 2.2], ['shut', 1.95, 23.35, 1], ['bottle', -1.02, 23.35, .7], ['can', 1.45, 23.3, 2], ['bottle', .6, 22.7, 1.1, 1],
-    ['shut', -4.4, 24, .3], ['shut', -4.62, 24.12, 1.9], ['open', -4.3, 24.35, 4], ['can', -4.05, 24.1, .5], ['can', -3.7, 23.7, 2.4, 1],
-    ['bottle', 4.7, 24.2, 2.6], ['bottle', 4.86, 24.32, .2], ['open', 4.5, 23.9, 5], ['shut', 5.3, 23.8, .9, 1], ['can', 7.4, 25.4, 1.4], ['open', -7.2, 25.2, 3]];
-  const mat = new THREE.MeshLambertMaterial({ map: atlas, side: THREE.DoubleSide });
-  for (const s of [-1, 1]) {
-    const list = [];
-    for (const [k, x, z, a, down] of ITEMS) {
-      const m = new THREE.Matrix4().makeRotationY(a + (s < 0 ? Math.PI : 0)), o = new THREE.Matrix4();
-      if (down) m.multiply(o.makeTranslation(0, k === 'shut' ? .09 : .055, 0)).multiply(o.makeRotationZ(k === 'shut' ? 1.43 : Math.PI / 2));
-      m.premultiply(o.makeTranslation(s * x, .002, s * z));
-      for (const g of k === 'bottle' ? bottle() : k === 'can' ? can() : soup(k === 'shut')) list.push({ g: g.applyMatrix4(m) });
-    }
-    mesh(merge(list), mat, 0, 0, 0); // un solo dibujado por base
-  }
-}
-
 // ---------- Geometría: rayos y choques ----------
 const HIT = { t: 0, ax: -1 }; // resultado compartido: se lee al momento
 function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
