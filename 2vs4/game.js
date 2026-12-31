@@ -831,6 +831,20 @@ function tracer(a, b) {
   const t = trails[trailI++ % trails.length]; t.life = .07; t.m.visible = true;
   t.m.position.copy(a).add(b).multiplyScalar(.5); t.m.lookAt(b); t.m.scale.z = a.distanceTo(b);
 }
+// Trazadoras del jefe: bala roja incandescente que se ve viajar y deja una estela que se apaga despacio
+const glowMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, fog: false, toneMapped: false });
+const hots = Array.from({ length: 4 }, () => { const m = [[0xffe08a, 1, 2.4], [0xff1c08, .8, 6], [0xff2410, .6, 2.4]].map(([c, o, w], i) => { const q = new THREE.Mesh(trailGeo, glowMat(c, o)); q.scale.set(w, w, 1); q.visible = false; q.renderOrder = [3, 2, 1][i]; scene.add(q); return q; }); return { m, a: V(), d: V(), len: 0, t: 9 }; });
+let hotI = 0;
+function hotTracer(a, b) { const q = hots[hotI++ % hots.length]; q.a.copy(a); q.d.copy(b).sub(a); q.len = q.d.length(); q.d.normalize(); q.t = 0; }
+function moveHots(dt) {
+  for (const q of hots) {
+    if (q.t > 1) continue;
+    const head = q.t * 260, fly = head < q.len + 4, end = Math.min(head, q.len);
+    const put = (m, s, e) => { m.visible = e - s > .05; if (!m.visible) return; m.position.copy(q.a).addScaledVector(q.d, (s + e) / 2); m.lookAt(m.position.clone().add(q.d)); m.scale.z = e - s; };
+    put(q.m[0], fly ? Math.max(0, head - 3) : 0, fly ? end : 0); put(q.m[1], fly ? Math.max(0, head - 4.5) : 0, fly ? end : 0); put(q.m[2], 0, end);
+    q.m[2].material.opacity = .6 * clamp(1 - (q.t - .15) / .5, 0, 1); q.t += dt; if (q.t > .65) { q.t = 9; q.m.forEach(m => { m.visible = false; }); }
+  }
+}
 const HOLES = 90, holes = new THREE.InstancedMesh(new THREE.CircleGeometry(.045, 8), new THREE.MeshBasicMaterial({ color: 0x2a2030, polygonOffset: true, polygonOffsetFactor: -2 }), HOLES);
 holes.count = 0; holes.frustumCulled = false; scene.add(holes);
 function hole(p, n) {
@@ -838,6 +852,7 @@ function hole(p, n) {
   holes.setMatrixAt(holeI++ % HOLES, dummy.matrix); holes.count = Math.min(holeI, HOLES); holes.instanceMatrix.needsUpdate = true;
 }
 function updateFx(dt) {
+  moveHots(dt);
   for (const t of trails) if (t.life > 0) { t.life -= dt; t.m.visible = t.life > 0; t.m.material.opacity = Math.max(0, t.life / .07 * .6); }
   if (!puffs.length) { puffMesh.visible = false; return; }
   for (let i = puffs.length - 1; i >= 0; i--) { const f = puffs[i]; f.life -= dt; if (f.life <= 0) { puffs[i] = puffs[puffs.length - 1]; puffs.pop(); continue; } f.v.y -= (f.fire ? -1.5 : f.drop ? 9 : 5) * dt; f.p.addScaledVector(f.v, dt); if (f.drop && f.p.y < .02) { f.p.y = .02; f.v.set(0, 0, 0); } }
@@ -888,7 +903,7 @@ function newRound() {
     for (const k of ORDER) e.ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].res };
     e.weapon = e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon;
     e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0 };
-    if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'sniper'; } // doble vida y siempre con Barrett
+    if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'sniper'; e.ammo.sniper.mag = magOf(e); } // doble vida y siempre con Barrett
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
   zoom = 0; vm.swap = 1; input.trigger = false;
@@ -908,7 +923,8 @@ function say(a, b = '', t = 0) { $('msg').children[0].textContent = a; $('msg').
 let zoom = 0;
 const fovNow = () => { const w = WEAPONS[me.weapon]; return zoom && me.alive ? w.zoom[zoom - 1] : 75; };
 function setWeapon(id) { if (!me?.alive || me.weapon === id) return; vm.prev = me.weapon; me.weapon = id; me.reload = 0; me.next = now + .45; zoom = 0; vm.swap = 1; giveGun(me); sound('in'); }
-function reload(e) { const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (e.reload || a.mag === w.mag || !a.res || !e.alive) return; e.reload = w.reload; if (e === me) zoom = 0; sound('out', e); }
+const magOf = e => WEAPONS[e.weapon].mag + (e.boss ? 2 : 0); // el jefe carga 2 balas más: 7
+function reload(e) { const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (e.reload || a.mag === magOf(e) || !a.res || !e.alive) return; e.reload = w.reload; if (e === me) zoom = 0; sound('out', e); }
 function tryFire(e) {
   const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (now < e.next || e.reload || !e.alive || phase === 'ready') return false;
   if (!a.mag) { sound('dry', e); e.next = now + .25; reload(e); return false; }
@@ -926,7 +942,7 @@ function tryFire(e) {
   }
   const p = o.clone().addScaledVector(d, best), side = V(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
   const from = o.clone().addScaledVector(d, .8).addScaledVector(side, e === me && zoom ? 0 : .12); from.y -= .1;
-  if (best > 2) tracer(from, p);
+  if (best > 2) (e.boss ? hotTracer : tracer)(from, p);
   if (victim) {
     if (victim !== me) puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, 7, .035); // polvo de la ropa
     hurt(victim, e, w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1), zone === 'head', p, d);
@@ -980,7 +996,7 @@ function bot(e, dt) {
     const s = w.scope ? 0 : a.strafe; wx = Math.cos(e.yaw) * s; wz = -Math.sin(e.yaw) * s; speed *= .6; duck = a.low;
     if (now > a.react && Math.abs(angle(ty - e.yaw)) < .09 && now > a.burst) { if (tryFire(e) && (w.auto ? e.shots % (dist > 16 ? 4 : 9) === 0 : true)) a.burst = now + (w.auto ? rnd(.25, .5) : w.scope ? rnd(.1, .5) : rnd(.1, .25)); }
   } else {
-    e.shots = 0; if (e.ammo[e.weapon].mag < w.mag * .45) reload(e);
+    e.shots = 0; if (e.ammo[e.weapon].mag < magOf(e) * .45) reload(e);
     if (e.boss) ty = a.last && (a.alert > now || now - (a.seen || -9) < 3) ? Math.atan2(e.pos.x - a.last.x, e.pos.z - a.last.z) : Math.PI + Math.sin(now * .5) * .9; // vigila la carretera
     else if (!a.path.length) {
       const s = (e.team === 0) !== swapped ? 1 : -1; let g;
@@ -1012,7 +1028,7 @@ function step(dt) {
   if (sayT > 0 && (sayT -= dt) <= 0) say('');
   for (const e of ents) {
     if (!e.alive) { e.deadT += dt; continue; }
-    if (e.reload) { const was = e.reload; e.reload = Math.max(0, e.reload - dt); const w = WEAPONS[e.weapon]; if (was > w.reload * .3 && e.reload <= w.reload * .3) sound('in', e); if (!e.reload) { const a = e.ammo[e.weapon], n = Math.min(w.mag - a.mag, a.res); a.mag += n; if (!e.bot) a.res -= n; } }
+    if (e.reload) { const was = e.reload; e.reload = Math.max(0, e.reload - dt); const w = WEAPONS[e.weapon]; if (was > w.reload * .3 && e.reload <= w.reload * .3) sound('in', e); if (!e.reload) { const a = e.ammo[e.weapon], n = Math.min(magOf(e) - a.mag, a.res); a.mag += n; if (!e.bot) a.res -= n; } }
     const k = Math.exp(-dt * 7); e.punch *= k; e.punchY *= k;
     if (phase === 'ready') { if (!e.boss) physics(e, 0, 0, 0, false, !e.bot && input.crouch, dt); continue; }
     if (e.bot || e.boss) { bot(e, dt); continue; }
