@@ -180,6 +180,15 @@ for (const s of [-1, 1]) {
 
 for (const [mat, list] of world) mesh(merge(list), mat, 0, 0, 0);
 
+// --- Grafiti en la pared trasera de las dos bases (los equipos cambian de lado cada ronda)
+// Foto "Political graffiti displaying the message FREE PALESTINE", de FrogMan1666, Wikimedia Commons, CC0
+fetch('graffiti.png').then(q => q.ok ? q.blob() : Promise.reject()).then(b => new THREE.TextureLoader().load(URL.createObjectURL(b), t => {
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); URL.revokeObjectURL(t.image.src);
+  const geo = new THREE.PlaneGeometry(16, 16 * t.image.height / t.image.width), mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const s of [-1, 1]) { const m = mesh(geo, mat, 0, 2.3, s * (HZ - .01), scene, false); m.receiveShadow = true; if (s > 0) m.rotation.y = Math.PI; }
+  dirty = 2;
+})).catch(() => {});
+
 // --- Árbol del centro: el tronco cubre y para balas; la copa va por encima de la vista y es solo decorado
 solid(0, 0, 0, .8, 4.4, .8, 'wood');
 {
