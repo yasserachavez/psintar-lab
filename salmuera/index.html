@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Salmuera</title>
+<meta name="claude:search" content="Salmuera, un juego de disparos táctico en primera persona, 5 contra 5 con bots, en un solo mapa: una salina rosa al atardecer. Se juega por rondas con dinero y tienda; un equipo instala un sifón en el tanque A o B y el otro lo desconecta. Teclado y ratón o pantalla táctil. FPS, shooter por rondas.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Rowdies:wght@700&display=swap">
+<link rel="stylesheet" href="juego.css"></head><body>
+<canvas id="lienzo" tabindex="0" aria-label="Vista del juego"></canvas>
+<p id="carga">Preparando la salina…</p>
+
+<div id="hud" hidden>
+  <div id="dolor"></div><div id="humo"></div><div id="ciego"></div><div id="dolorDir"></div>
+  <div id="mirilla" hidden><i></i></div>
+  <div id="cruz"><i></i><i></i><i></i><i></i></div><div id="acierto"></div>
+  <div id="mapa"><canvas id="radar" width="176" height="176"></canvas><span id="lugar"></span></div>
+  <div id="marcador"><div class="e0"><b id="m0">0</b><span>La Marea<small id="v0"></small></span></div><time id="reloj">0:00</time><div class="e1"><span>La Guardia<small id="v1"></small></span><b id="m1">0</b></div></div>
+  <ul id="feed"></ul>
+  <div id="msg" role="status"><strong id="msgT"></strong><span id="msgS"></span></div>
+  <div id="centro"><p id="ayuda" hidden></p><div id="prog" hidden><i id="progB"></i></div><p id="pista" hidden>B: abrir la tienda</p></div>
+  <div id="salud"><div><b id="vida">100</b><span>Salud</span><i><u id="vidaB"></u></i></div><div><b id="chal">0</b><span>Chaleco</span><i><u id="chalB"></u></i></div><strong id="din">$800</strong></div>
+  <div id="arma"><span id="armaN"></span><p><b id="bala"></b> <small id="balaR"></small></p><small id="grans"></small></div>
+  <div id="tabla" hidden></div>
+  <div id="palanca"><i id="perilla"></i></div>
+  <div id="botones"><button data-k="tiro" class="g">Fuego</button><button data-k="Space">Saltar</button><button data-k="KeyC">Agachar</button><button data-k="KeyR">Recargar</button><button data-k="KeyE">Usar</button><button data-k="arma">Arma</button><button data-k="Digit4">Granada</button><button data-k="KeyQ">Mirilla</button><button data-k="KeyB">Tienda</button><button data-k="KeyP">Pausa</button></div>
+</div>
+
+<section id="compra" class="panel" hidden><header><h2>Tienda</h2><strong id="cDin"></strong><button id="cCierra">Listo (B)</button></header><div id="cLista"></div></section>
+
+<section id="menu"><div class="hoja">
+  <h1>Salmuera</h1>
+  <p>Cinco contra cinco en una salina rosa. La Marea quiere vaciar un tanque; La Guardia, impedirlo.</p>
+  <fieldset><legend>Tu bando</legend><label><input type="radio" name="eq" value="0"><span>La Marea ataca</span></label><label><input type="radio" name="eq" value="1"><span>La Guardia defiende</span></label></fieldset>
+  <fieldset><legend>Bots</legend><label><input type="radio" name="nivel" value="facil"><span>Fáciles</span></label><label><input type="radio" name="nivel" value="normal"><span>Normales</span></label><label><input type="radio" name="nivel" value="dificil"><span>Difíciles</span></label></fieldset>
+  <fieldset><legend>Rondas para ganar</legend><label><input type="radio" name="meta" value="3"><span>3</span></label><label><input type="radio" name="meta" value="7"><span>7</span></label><label><input type="radio" name="meta" value="10"><span>10</span></label></fieldset>
+  <div class="desl"><label>Sensibilidad<input id="sens1" type="range" min=".2" max="3" step=".05" data-aj="sens"></label><label>Volumen<input id="vol1" type="range" min="0" max="1" step=".05" data-aj="vol"></label></div>
+  <button id="jugar" class="ir">Jugar</button>
+  <dl><div><dt>W A S D</dt><dd>moverse</dd></div><div><dt>Clic</dt><dd>disparar</dd></div><div><dt>Clic derecho</dt><dd>mirilla</dd></div><div><dt>R</dt><dd>recargar</dd></div><div><dt>1 2 3 4</dt><dd>armas, granada</dd></div><div><dt>E</dt><dd>sifón, recoger</dd></div><div><dt>C</dt><dd>agacharse</dd></div><div><dt>Mayús</dt><dd>andar en silencio</dd></div><div><dt>Espacio</dt><dd>saltar</dd></div><div><dt>B</dt><dd>tienda</dd></div><div><dt>Tab</dt><dd>puntuación</dd></div><div><dt>P</dt><dd>pausa</dd></div></dl>
+</div></section>
+
+<section id="pausa" class="panel" hidden><h2>En pausa</h2><div class="desl"><label>Sensibilidad<input id="sens2" type="range" min=".2" max="3" step=".05" data-aj="sens"></label><label>Volumen<input id="vol2" type="range" min="0" max="1" step=".05" data-aj="vol"></label></div><button id="sigue" class="ir">Seguir</button><button id="sale">Salir al menú</button></section>
+<section id="fin" class="panel" hidden><h2 id="finT"></h2><p id="finS"></p><div id="finTabla"></div><button id="otra" class="ir">Otra partida</button><button id="alMenu">Volver al menú</button></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="mapa.js"></script><script src="armas.js"></script><script src="escena.js"></script><script src="bots.js"></script><script src="juego.js"></script>
+</body></html>

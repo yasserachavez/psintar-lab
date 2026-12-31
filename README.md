@@ -7,6 +7,7 @@ Web estática (HTML, CSS y JavaScript, sin compilación) con Firebase para las c
 - `index.html`, `style.css`, `app.js`: la app
 - `config.js`: identificadores públicos del proyecto de Firebase
 - `firestore.rules`: quién puede leer y escribir cada cosa. Hay que publicarlas en Firebase cada vez que cambien.
+- `salmuera/`: juego táctico en primera persona, 5 contra 5 con bots, independiente de la app. Se abre en `/salmuera/`
 
 ## Puesta en marcha
 
