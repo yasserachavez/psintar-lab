@@ -12,7 +12,7 @@ const dirFrom = (yaw, pitch) => V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pit
 const WEAPONS = {
   ak: { name: 'AK-47', dmg: 33, head: 3.6, rate: .1, mag: 30, res: 90, reload: 2.4, auto: true, spread: .004, move: .05, kick: .017, speed: 5.4, zoom: [52], hold: [.17, -.17, -.42], sight: .105 },
   sniper: { name: 'Barrett .50', tag: 'Barrett', dmg: 112, head: 3, rate: 1.35, mag: 5, res: 20, reload: 3.1, spread: .075, move: .09, kick: .05, speed: 4.9, zoom: [28, 11], scope: true, hold: [.185, -.215, -.43], sight: .13 },
-  pistol: { name: 'Pistola', dmg: 27, head: 3.8, rate: .15, mag: 15, res: 45, reload: 1.6, spread: .006, move: .03, kick: .016, speed: 5.8, zoom: [58], hold: [.15, -.16, -.48], sight: .068 },
+  pistol: { name: 'Pistola 9 mm', tag: '9 mm', dmg: 27, head: 3.8, rate: .15, mag: 15, res: 45, reload: 1.6, spread: .006, move: .03, kick: .016, speed: 5.8, zoom: [58], hold: [.15, -.16, -.48], sight: .068 },
 };
 const ORDER = ['ak', 'sniper', 'pistol'];
 const LEVELS = [
@@ -617,7 +617,7 @@ function clearWalk(a, b) {
 
 // ---------- Modelos ----------
 function gunModel(id, open = false) { // open: bípode desplegado, para la portada
-  const g = new THREE.Group(), wood = flat(0xa4562a, { roughness: .5 }), steel = flat(0x35333f, { metalness: .6, roughness: .38 }), poly = flat(0x2b7f7c), sight = flat(0xff1010, { emissive: 0x900000 }), edge = flat(0x6d6a7a, { metalness: .6, roughness: .35 });
+  const g = new THREE.Group(), wood = flat(0xa4562a, { roughness: .5 }), steel = flat(0x35333f, { metalness: .6, roughness: .38 }), sight = flat(0xff1010, { emissive: 0x900000 }), edge = flat(0x6d6a7a, { metalness: .6, roughness: .35 });
   const b = (m, w, h, d, x, y, z, rx = 0, p = g) => { const q = mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, p); q.rotation.x = rx; return q; };
   const c = (m, r, l, x, y, z, r2 = r) => { const q = mesh(new THREE.CylinderGeometry(r2, r, l, 12), m, x, y, z, g); q.rotation.x = -Math.PI / 2; return q; };
   const mag = new THREE.Group(); g.add(mag); g.userData.mag = mag;
@@ -645,9 +645,18 @@ function gunModel(id, open = false) { // open: bípode desplegado, para la porta
     const bolt = b(k2, .05, .014, .016, .05, .05, .06); mesh(new THREE.SphereGeometry(.013, 8, 6), k2, .026, 0, 0, bolt); g.userData.bolt = bolt;
     b(k1, .038, .11, .1, 0, -.075, -.07, .06, mag); b(k2, .042, .014, .106, 0, -.13, -.067, .06, mag); g.userData.muzzle = V(0, .045, -.98);
   } else {
-    b(edge, .032, .036, .2, 0, .035, -.06); b(steel, .03, .028, .17, 0, .008, -.05); b(poly, .032, .11, .048, 0, -.045, .028, .22); c(steel, .008, .02, 0, .038, -.168);
-    b(sight, .008, .014, .008, 0, .06, -.15); for (const s of [-1, 1]) b(steel, .007, .013, .01, s * .0095, .059, .03); b(steel, .01, .006, .05, 0, -.03, -.03);
-    b(M.dark, .026, .03, .042, 0, -.105, .042, .22, mag); g.userData.muzzle = V(0, .036, -.18);
+    // 9 mm negra: corredera biselada con estrías, ventana de expulsión, armazón de polímero con riel y cachas rugosas
+    const k0 = flat(0x141417), k1 = flat(0x222226), k2 = flat(0x3a3a41), bore = flat(0x050506), brl = flat(0x70747b, { metalness: .5 });
+    b(k1, .033, .026, .205, 0, .03, -.06); b(k1, .027, .012, .205, 0, .047, -.06); b(k2, .017, .003, .2, 0, .0535, -.06); // corredera
+    for (const s of [-1, 1]) { for (let k = 0; k < 6; k++) b(k0, .002, .024, .004, s * .0168, .031, .034 - k * .0085, .18); for (let k = 0; k < 4; k++) b(k0, .002, .02, .004, s * .0168, .031, -.125 - k * .0085, .18); } // estrías
+    b(brl, .016, .016, .042, .0095, .044, -.055); b(k0, .003, .005, .046, .0172, .034, -.055); // recámara a la vista
+    c(k2, .0095, .012, 0, .036, -.166); c(bore, .0062, .003, 0, .036, -.1732); c(k0, .0055, .008, 0, .021, -.164); // boca y guía del muelle
+    b(k0, .029, .022, .185, 0, .007, -.058); b(k0, .025, .01, .07, 0, -.007, -.115); for (let k = 0; k < 3; k++) b(bore, .0255, .004, .006, 0, -.0115, -.098 - k * .017); // armazón y riel
+    b(k0, .026, .012, .03, 0, .012, .048, -.25); b(k2, .003, .007, .03, -.0158, .011, -.02); b(k2, .003, .008, .012, -.0158, .011, .012); // cola de castor, retén y desmontaje
+    b(k0, .011, .005, .052, 0, -.036, -.032); b(k0, .011, .034, .005, 0, -.02, -.058, -.15); b(k2, .007, .024, .006, 0, -.016, -.022, .3); // guardamonte y gatillo
+    b(k0, .031, .105, .047, 0, -.045, .028, .22); for (const s of [-1, 1]) { b(k1, .003, .075, .036, s * .0155, -.045, .028, .22); for (let k = 0; k < 6; k++) b(k0, .0045, .003, .034, s * .0155, -.018 - k * .0115, .022 + k * .0026, .22); } // empuñadura
+    b(sight, .006, .012, .008, 0, .061, -.15); for (const s of [-1, 1]) b(k0, .007, .013, .01, s * .0095, .0605, .03); b(k0, .026, .004, .01, 0, .055, .03);
+    b(k1, .027, .03, .043, 0, -.105, .042, .22, mag); b(k2, .034, .009, .054, 0, -.119, .046, .22, mag); g.userData.muzzle = V(0, .036, -.18);
   }
   return g;
 }
