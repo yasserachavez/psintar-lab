@@ -277,7 +277,7 @@ solid(0, 0, 0, .8, 4.4, .8, 'wood');
 
 MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su escuadra y lanza una granada por ronda
   sun: 40, orbit: [27, 15, 31], shot: [17, 21, 32, 0, 0, 2],
-  ground: () => 'dirt', lanes: [-20.5, 0, 20.5], mid: x => x || pick([-3.4, 3.4]), push: s => V(rnd(-18, 18), 0, -s * 23), roam: () => V(pick([-20.5, -3.4, 3.4, 20.5]), 0, rnd(-24, 24)) });
+  ground: () => 'dirt', lanes: [-20.5, 0, 20.5], cols: [-20.5, -3.4, 3.4, 20.5], mid: x => x || pick([-3.4, 3.4]), push: s => V(rnd(-18, 18), 0, -s * 23), roam: () => V(pick([-20.5, -3.4, 3.4, 20.5]), 0, rnd(-24, 24)) });
 
 // ---------- Mapa 2: carretera mexicana ----------
 // El doble de largo que Gaza. Simétrico por giro: lo que hay a un lado de una base está al otro lado de la otra
@@ -511,7 +511,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
 
   MAPS.carretera = addMap({ name: 'México', street: true, boss: V(0, 3.35 - 1.45, -50.55), // el jefe: solo la cabeza sobresale
      sun: 62, orbit: [21, 13, 48], shot: [7.5, 6.2, 53, -1, 1.5, 18],
-    ground: x => Math.abs(x) < SH ? 'stone' : 'grass', lanes: [-13.4, -8, 8, 13.4], mid: x => x, push: s => V(rnd(-12, 12), 0, -s * 51), roam: () => V(pick([-13.4, -7.6, 0, 7.6, 13.4]), 0, rnd(-51, 51)) });
+    ground: x => Math.abs(x) < SH ? 'stone' : 'grass', lanes: [-13.4, -8, 8, 13.4], cols: [-13.4, -8, 8, 13.4], mid: x => x, push: s => V(rnd(-12, 12), 0, -s * 51), roam: () => V(pick([-13.4, -7.6, 0, 7.6, 13.4]), 0, rnd(-51, 51)) });
 }
 
 // ---------- Geometría: rayos y choques ----------
@@ -1004,6 +1004,37 @@ function newMatch() {
   }
   score = [0, 0]; swapped = false; newRound();
 }
+// ---------- Escuadra enemiga: cada ronda sale con un plan y un reparto de armas distintos
+const shuffle = l => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+const deck = all => { let left = [], last = null; return () => { if (!left.length) { left = shuffle(all); if (left[left.length - 1] === last) left.reverse(); } return last = left.pop(); }; }; // salen todos antes de repetir, y nunca dos veces seguidas
+const nextPlan = deck(['parejas', 'tres y uno', 'juntos', 'dispersos']);
+const nextGuns = deck([['ak', 'sniper', 'pistol'], ['ak', 'ak', 'sniper'], ['pistol', 'ak', 'sniper'], ['ak', 'pistol', 'pistol'], ['sniper', 'sniper', 'pistol'], ['ak', 'ak', 'pistol']]);
+let squad = { plan: '', groups: [] };
+function newSquad() {
+  const foes = shuffle(ents.filter(e => e.team && !e.boss)), n = foes.length, plan = nextPlan(), C = cur.cols, flip = pick([0, 1]), side = flip ? [C[3], C[2]] : [C[0], C[1]], other = flip ? [C[0], C[1]] : [C[3], C[2]];
+  // Con el jefe fijo en su camión son tres a pie: él cuenta como el que va aparte o el que tiene escolta
+  const parts = plan === 'dispersos' ? shuffle(C).slice(0, n).map(c => [1, c]) : plan === 'juntos' ? (n > 3 ? [[4, pick(C)]] : [[2, side[0]], [1, side[1]]]) : plan === 'parejas' ? (n > 3 ? [[2, pick(side)], [2, pick(other)]] : [[2, pick(side)], [1, pick(other), true]]) : n > 3 ? [[3, pick(side)], [1, pick(other)]] : [[3, pick(C)]];
+  const guns = shuffle(nextGuns()), lead = cur.boss ? 'sniper' : 'ak'; let k = 0;
+  if (guns.filter(q => q === lead).length > 1) guns[guns.indexOf(lead)] = ['ak', 'sniper', 'pistol'].find(q => !guns.includes(q)); // contando la del jefe, nunca tres iguales
+  for (const e of foes) if (!e.chief) { e.weapon = guns.pop() || 'ak'; giveGun(e); }
+  squad = { plan, groups: parts.map(([size, col, guard]) => ({ col, guard, who: foes.slice(k, k += size), step: 0, goal: null, first: 0, hold: 0 })) };
+  const s = swapped ? 1 : -1, xs = foes.map(e => e.pos.x).sort((a, b) => a - b); let i = 0;
+  for (const g of [...squad.groups].sort((a, b) => a.col - b.col)) for (const e of g.who) { e.pos.x = xs[i++]; e.ai.group = g; e.ai.slot = g.who.indexOf(e); } // cada grupo sale junto
+  for (const g of squad.groups) {
+    const lone = g.who.every(e => e.weapon === 'sniper'), style = g.guard ? 'escolta' : lone ? 'acecho' : pick(['ataque', 'ataque', 'cautela', 'demora']); g.style = style;
+    const own = V(g.guard ? Math.sign(g.col) * 5 : g.col, 0, s * HZ * (g.guard ? .8 : .5)), mid = V(cur.mid(g.col), 0, 0), cross = V(cur.mid(pick(C)), 0, 0);
+    g.goals = [...(style === 'ataque' || style === 'cautela' ? [] : [[own, style === 'escolta' ? rnd(16, 26) : style === 'acecho' ? rnd(5, 9) : rnd(2, 5)]]), [mid, style === 'cautela' ? rnd(2.5, 6) : 0], ...(Math.random() < .35 ? [[cross, 0]] : []), [cur.push(s), 0]];
+    [g.goal, g.hold] = g.goals.shift();
+  }
+}
+function squadGoal(e) { // siguiente destino con su grupo; null mientras espera a los demás o aguarda
+  const a = e.ai, g = a.group, turn = [[0, 0], [1.2, .8], [-1.2, .8], [0, 1.9]][a.slot], spot = V(g.goal.x + turn[0], 0, g.goal.z + turn[1] * (swapped ? 1 : -1));
+  if (a.step !== g.step) { a.step = g.step; a.tries = 0; a.there = false; return spot; }
+  if (!a.there) { if (Math.hypot(e.pos.x - spot.x, e.pos.z - spot.z) > 2.6 && ++a.tries < 4) return spot; a.there = true; g.first = g.first || now; }
+  const all = g.who.every(q => !q.alive || q.ai.target || (q.ai.there && q.ai.step === g.step));
+  if (now - g.first < g.hold || (!all && now - g.first < g.hold + 4)) return null;
+  [g.goal, g.hold] = g.goals.shift() || [cur.roam(), Math.random() < .3 ? rnd(1, 3) : 0]; g.step++; g.first = 0; return squadGoal(e);
+}
 function newRound() {
   const count = [0, 0];
   for (const e of ents) {
@@ -1018,7 +1049,7 @@ function newRound() {
     if (e.chief) { e.hp = 200; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: doble vida y una granada
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
-  nade.on = nade.m.visible = false;
+  nade.on = nade.m.visible = false; newSquad();
   zoom = 0; vm.swap = 1; input.trigger = false;
   phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, 'Prepárate'); board(false);
 }
@@ -1166,8 +1197,8 @@ function bot(e, dt) {
     if (e.boss) ty = a.last && (a.alert > now || now - (a.seen || -9) < 3) ? Math.atan2(e.pos.x - a.last.x, e.pos.z - a.last.z) : Math.PI + Math.sin(now * .5) * .9; // vigila la carretera
     else if (!a.path.length) {
       const s = (e.team === 0) !== swapped ? 1 : -1; let g;
-      if (a.last) { g = a.last; a.last = null; } else if (a.leg === 0) { g = V(cur.mid(a.lane), 0, 0); a.leg = 1; } else if (a.leg === 1) { g = cur.push(s); a.leg = 2; } else g = cur.roam();
-      a.path = route(e.pos, g); a.stuck = 0; a.pathT = now;
+      if (a.last) { g = a.last; a.last = null; } else if (a.group) g = squadGoal(e); else if (a.leg === 0) { g = V(cur.mid(a.lane), 0, 0); a.leg = 1; } else if (a.leg === 1) { g = cur.push(s); a.leg = 2; } else g = cur.roam();
+      if (g) { a.path = route(e.pos, g); a.stuck = 0; a.pathT = now; } else ty = (s > 0 ? 0 : Math.PI) + Math.sin(now * .9 + a.slot * 2) * .8; // vigila mientras espera
     }
     while (a.path.length > 1 && (Math.hypot(a.path[0].x - e.pos.x, a.path[0].z - e.pos.z) < .35 || (a.path.length > 2 && clearWalk(e.pos, a.path[1])))) a.path.shift();
     const p = a.path[0];
@@ -1487,5 +1518,5 @@ function frame(t) {
   drawMap(); if (vm.root.visible) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
 }
 requestAnimationFrame(frame);
-window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, nade }; // para pruebas
+window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, get squad() { return squad; }, nade }; // para pruebas
 }
