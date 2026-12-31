@@ -21,10 +21,11 @@ const LEVELS = [
   { react: .28, err: .04, turn: 10, dmg: 1 },
 ];
 const TEAMS = ['Faro', 'Brasa'], WIN = 8, ROUND = 120;
+const SIZES = [2, 4]; // siempre J1 y una CPU contra cuatro CPU
 const HX = 24, HZ = 28, STAND = 1.78, DUCK = 1.24, R = .36;
 const isTouch = matchMedia('(pointer:coarse)').matches;
 
-const cfg = { size: 3, diff: 1, sens: 1, vol: .7 };
+const cfg = { diff: 1, sens: 1, vol: .7 };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('cuatro-vientos') || '{}')); } catch {}
 const save = () => { try { localStorage.setItem('cuatro-vientos', JSON.stringify(cfg)); } catch {} };
 
@@ -355,15 +356,15 @@ for (const id of ORDER) {
 let ents = [], me = null, phase = 'menu', phaseT = 0, now = 0, score = [0, 0], swapped = false, playing = false, locked = false, dragLook = false;
 const input = { x: 0, z: 0, jump: false, crouch: false, fire: false, aim: false, trigger: false };
 const keys = {};
-const NAMES = [['Nilo', 'Alba', 'Teo', 'Runa'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre', 'Hollín']];
+const NAMES = [['Nilo'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
 function newEnt(team, name, bot) {
   return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, body: soldier(team), ai: {} };
 }
 function newMatch() {
   for (const e of ents) scene.remove(e.body.g);
-  ents = [me = newEnt(0, 'Tú', false)];
-  for (let i = 1; i < cfg.size; i++) ents.push(newEnt(0, NAMES[0][i - 1], true));
-  for (let i = 0; i < cfg.size; i++) ents.push(newEnt(1, NAMES[1][i], true));
+  ents = [me = newEnt(0, 'J1', false)];
+  for (let i = 1; i < SIZES[0]; i++) ents.push(newEnt(0, NAMES[0][i - 1], true));
+  for (let i = 0; i < SIZES[1]; i++) ents.push(newEnt(1, NAMES[1][i], true));
   score = [0, 0]; swapped = false; $('feed').textContent = ''; newRound();
 }
 function newRound() {
@@ -637,7 +638,7 @@ if (isTouch) {
 
 // ---------- Menú ----------
 function seg(id, get, set) { const b = [...$(id).children], draw = () => b.forEach((x, i) => x.setAttribute('aria-pressed', i === get())); b.forEach((x, i) => x.onclick = () => { set(i); save(); draw(); }); draw(); }
-seg('size', () => cfg.size - 1, i => { cfg.size = i + 1; }); seg('diff', () => cfg.diff, i => { cfg.diff = i; });
+seg('diff', () => cfg.diff, i => { cfg.diff = i; });
 for (const k of ['sens', 'vol']) { $(k).value = cfg[k]; $(k).oninput = e => { cfg[k] = +e.target.value; save(); if (out) out.gain.value = cfg.vol; }; }
 function play(fresh) {
   audioOn(); playing = true; $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !isTouch; document.activeElement?.blur();
@@ -645,7 +646,7 @@ function play(fresh) {
 }
 function pause() {
   playing = false; input.fire = false; zoom = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa';
-  $('intro').textContent = `Faro ${score[0]}, Brasa ${score[1]}. El número de jugadores cambia al empezar una partida nueva.`;
+  $('intro').textContent = `Faro ${score[0]}, Brasa ${score[1]}.`;
   if (document.pointerLockElement) document.exitPointerLock();
 }
 $('play').onclick = () => play(false); $('restart').onclick = () => play(true);
