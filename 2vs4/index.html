@@ -5,72 +5,72 @@
 <title>2vs4</title>
 <meta name="claude:search" content="2vs4 es un juego de disparos en primera persona en 3D, por rondas, en el que el jugador y un compañero CPU se enfrentan a cuatro CPU. Se juega en un recinto de ladrillo naranja con cuatro bloques iguales, terrazas en las esquinas de un cruce abierto y corredores en cruz y laterales, con fusil, francotirador y pistola. Se maneja con teclado y ratón o con controles táctiles. Shooter táctico, FPS, tirador por rondas.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@700;900&family=Saira+Semi+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--snow:#fff6f1;--ink:#2a1e3f;--coral:#ff5a3c;--teal:#35c4bd;--plum:rgba(42,30,63,.78)}
+:root{color-scheme:dark;--snow:#fff;--ink:#000;--plum:rgba(0,0,0,.72)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:#2a1e3f;color:var(--snow);font:16px/1.45 "Saira Semi Condensed",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+body{margin:0;background:#000;color:var(--snow);font:16px/1.45 "Saira Semi Condensed",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
 [hidden]{display:none!important}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block}
-h1,h2,.num{font-family:"Big Shoulders Stencil Display",Impact,sans-serif;line-height:1;margin:0}
-#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px rgba(30,15,50,.7)}
+h1,h2,.num{font-weight:600;letter-spacing:-.01em;line-height:1;margin:0}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #cross{position:absolute;left:50%;top:50%}
-#cross i{position:absolute;background:var(--snow);box-shadow:0 0 0 1px rgba(30,15,50,.55)}
+#cross i{position:absolute;background:var(--snow);box-shadow:0 0 0 1px rgba(0,0,0,.55)}
 #hit{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0}
 #hit svg{display:block}
-#scope{position:absolute;inset:0;background:radial-gradient(circle at center,transparent 0 41vmin,#0c0713 41.6vmin)}
-#scope::before,#scope::after{content:"";position:absolute;background:#0c0713}
+#scope{position:absolute;inset:0;background:radial-gradient(circle at center,transparent 0 41vmin,#000 41.6vmin)}
+#scope::before,#scope::after{content:"";position:absolute;background:#000}
 #scope::before{left:50%;top:calc(50% + 12px);width:2px;height:40vmin;margin-left:-1px}
 #scope::after{left:calc(50% - 41vmin);right:calc(50% - 41vmin);top:50%;height:2px;margin-top:-1px;-webkit-mask:linear-gradient(90deg,#000 calc(50% - 12px),transparent 0 calc(50% + 12px),#000 0);mask:linear-gradient(90deg,#000 calc(50% - 12px),transparent 0 calc(50% + 12px),#000 0)}
-#scope b{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:var(--coral)}
-#hurt{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 18vmin 4vmin rgba(255,60,40,.75)}
+#scope b{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #000}
+#hurt{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 18vmin 4vmin rgba(0,0,0,.85)}
 #dir{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}
-#dir::before{content:"";position:absolute;left:-34px;top:-120px;width:68px;height:14px;border-top:6px solid var(--coral);border-radius:50%}
-#top{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;background:var(--plum);border-radius:6px;overflow:hidden}
+#dir::before{content:"";position:absolute;left:-34px;top:-120px;width:68px;height:14px;border-top:4px solid #fff;filter:drop-shadow(0 0 1px #000);border-radius:50%}
+#top{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;background:var(--plum);border-radius:2px;overflow:hidden}
 #top>div{padding:4px 14px;text-align:center}
 #top .num{font-size:30px}#top small{display:block;font-size:13px}
-#sA{background:#147b78}#sB{background:#c23c20}
+#sA{background:#fff;color:#000;text-shadow:none}#sB{background:#000}
 #clock{min-width:86px}
-#map{position:absolute;left:12px;top:12px;width:120px;height:140px;border-radius:6px}
+#map{position:absolute;left:12px;top:12px;width:120px;height:140px;border-radius:2px}
 #feed{position:absolute;right:12px;top:12px;display:grid;gap:4px;justify-items:end;font-size:14px}
-#feed div{background:var(--plum);padding:3px 9px;border-radius:4px}
-.t0{color:#7fe9e2}.t1{color:#ffa58f}
-#life,#ammo{position:absolute;bottom:14px;background:var(--plum);border-radius:6px;padding:6px 14px 8px}
+#feed div{background:var(--plum);padding:3px 9px;border-radius:2px}
+.t0{color:#fff;font-weight:700}.t1{color:#b8b8b8}
+#life,#ammo{position:absolute;bottom:14px;background:var(--plum);border-radius:2px;padding:6px 14px 8px}
 #life{left:12px;width:150px}#ammo{right:12px;text-align:right;min-width:150px}
 #life .num,#ammo .num{font-size:44px}
 #ammo small,#life small{font-size:14px;display:block}
-#bar{height:6px;background:rgba(255,255,255,.2);border-radius:3px;overflow:hidden}#bar i{display:block;height:100%;background:var(--teal)}
+#bar{height:6px;background:rgba(255,255,255,.2);border-radius:3px;overflow:hidden}#bar i{display:block;height:100%;background:#fff}
 #slots{position:absolute;right:12px;bottom:112px;display:grid;gap:3px;font-size:14px;text-align:right}
-#slots span{padding:2px 9px;border-radius:4px;opacity:.65}#slots .on{background:var(--snow);color:var(--ink);opacity:1;text-shadow:none;font-weight:700}
+#slots span{padding:2px 9px;border-radius:2px;opacity:.65}#slots .on{background:var(--snow);color:var(--ink);opacity:1;text-shadow:none;font-weight:700}
 #msg{position:absolute;left:0;right:0;top:20%;text-align:center;padding:0 16px}
 #msg h2{font-size:clamp(32px,6vw,56px)}#msg p{margin:6px 0 0;font-size:18px}
-#board{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);background:rgba(42,30,63,.94);border-radius:8px;padding:14px 18px}
+#board{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);background:rgba(0,0,0,.94);border-radius:2px;padding:14px 18px}
 table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;text-align:right}td:first-child,th:first-child{text-align:left}th{font-size:14px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.3)}
 .dead{opacity:.5}
-#menu{position:fixed;inset:0;overflow:auto;touch-action:auto;background:linear-gradient(90deg,rgba(42,30,63,.94) 0,rgba(42,30,63,.8) 38%,transparent 72%);display:flex}
+#menu{position:fixed;inset:0;overflow:auto;touch-action:auto;background:linear-gradient(90deg,rgba(0,0,0,.94) 0,rgba(0,0,0,.8) 38%,transparent 72%);display:flex}
 #card{margin:auto 0;padding:24px clamp(18px,5vw,72px);width:min(560px,100%)}
 #card h1{font-size:clamp(46px,8.5vw,92px);font-weight:900;line-height:.86}
 #card p{margin:12px 0 16px;max-width:44ch}
 fieldset{border:0;padding:0;margin:0 0 12px}legend,label{font-weight:600;font-size:15px;padding:0}
 .seg{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
-button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:5px;min-height:44px;padding:0 16px;background:rgba(255,255,255,.16)}
-button:hover{background:rgba(255,255,255,.28)}button:focus-visible,input:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:2px;min-height:44px;padding:0 16px;background:rgba(255,255,255,.16)}
+button:hover{background:rgba(255,255,255,.28)}button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .seg button[aria-pressed=true]{background:var(--snow);color:var(--ink);font-weight:700}
-#play{background:var(--coral);color:#2a0f0a;font-weight:700;font-size:20px;min-height:54px;padding:0 34px}#play:hover{background:#ff7a5f}
+#play{background:#fff;color:#000;font-weight:700;font-size:20px;min-height:54px;padding:0 34px}#play:hover{background:#d9d9d9}
 .row{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px}.row label{flex:1 1 150px}
-input[type=range]{display:block;width:100%;height:32px;accent-color:var(--coral);margin:0}
+input[type=range]{display:block;width:100%;height:32px;accent-color:#fff;margin:0}
 .go{display:flex;gap:10px;flex-wrap:wrap}
 dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font-size:15px}dt{font-weight:700}dd{margin:0}
 #touch{position:fixed;inset:0}
-#touch button{position:absolute;width:58px;height:58px;padding:0;border-radius:50%;background:rgba(42,30,63,.6);border:2px solid rgba(255,255,255,.55);font-size:13px;font-weight:600;touch-action:none}
-#touch button.on{background:var(--coral)}
-#stick{position:absolute;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(42,30,63,.35)}
+#touch button{position:absolute;width:58px;height:58px;padding:0;border-radius:50%;background:rgba(0,0,0,.6);border:2px solid rgba(255,255,255,.55);font-size:13px;font-weight:600;touch-action:none}
+#touch button.on{background:#fff;color:#000}
+#stick{position:absolute;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.35)}
 #stick i{position:absolute;left:33px;top:33px;width:42px;height:42px;border-radius:50%;background:var(--snow)}
 .touch #ammo{bottom:auto;top:78px;right:12px;padding:3px 10px 5px;min-width:0}.touch #ammo .num{font-size:28px}
 .touch #slots{display:none}.touch #feed{top:142px}.touch #life{width:112px;padding:3px 10px 7px;bottom:10px}.touch #life .num{font-size:28px}
 .touch #map{width:84px;height:98px}
-@media(max-width:700px){#menu{background:rgba(42,30,63,.82)}#map{width:84px;height:98px}#top>div{padding:4px 9px}#top small{font-size:13px}#clock{min-width:64px}#feed{top:70px}}
+@media(max-width:700px){#menu{background:rgba(0,0,0,.82)}#map{width:84px;height:98px}#top>div{padding:4px 9px}#top small{font-size:13px}#clock{min-width:64px}#feed{top:70px}}
 </style>
 </head>
 <body>
@@ -97,7 +97,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
   <button data-k="aim" style="right:116px;bottom:100px">Apuntar</button>
   <button data-k="reload" style="right:92px;bottom:172px">Recarga</button>
   <button data-k="next" style="right:22px;bottom:186px">Arma</button>
-  <button data-k="pause" style="left:12px;top:120px;width:48px;height:44px;border-radius:6px">Menú</button>
+  <button data-k="pause" style="left:12px;top:120px;width:48px;height:44px;border-radius:2px">Menú</button>
 </div>
 <main id="menu"><div id="card">
   <h1 id="title">2vs4</h1>

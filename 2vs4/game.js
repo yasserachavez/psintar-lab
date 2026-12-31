@@ -548,7 +548,7 @@ function hurt(v, by, dmg, hs, at, dir) {
   if (phase !== 'live') return;
   v.hp -= Math.round(dmg);
   if (v === me) { hurtA = .9; dirA = 1; dirSrc.copy(by.pos); me.punch += .012; sound('ouch'); }
-  if (by === me) { hitA = 1; $('hit').style.color = hs ? '#ffd166' : '#fff'; sound(hs ? 'head' : 'hit'); }
+  if (by === me) { hitA = 1; $('hit').style.transform = hs ? 'scale(1.5)' : ''; sound(hs ? 'head' : 'hit'); }
   if (v.bot && !v.ai.target) { v.ai.last = by.pos.clone(); v.ai.path = []; v.ai.alert = now + 1.5; v.ai.lookAt = by.pos.clone(); }
   if (v.hp > 0) return;
   blood(at, dir);
@@ -668,12 +668,12 @@ const cache = {}, put = (id, v) => { if (cache[id] !== v) { cache[id] = v; $(id)
 const mapC = $('map').getContext('2d'), S = 4.6; let mapT = 0, crossG = -1;
 const mapBase = document.createElement('canvas'); mapBase.width = 240; mapBase.height = 280; // plano fijo, dibujado una vez
 {
-  const g = mapBase.getContext('2d'); g.fillStyle = 'rgba(42,30,63,.72)'; g.fillRect(0, 0, 240, 280); g.translate(120, 140);
-  for (const b of solids) { if (b.y0 > 0) continue; g.fillStyle = b.y1 > 3 ? '#fff6f1' : 'rgba(255,246,241,.55)'; g.fillRect(b.x0 * S, b.z0 * S, (b.x1 - b.x0) * S, (b.z1 - b.z0) * S); }
+  const g = mapBase.getContext('2d'); g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, 0, 240, 280); g.translate(120, 140);
+  for (const b of solids) { if (b.y0 > 0) continue; g.fillStyle = b.y1 > 3 ? '#6e6e6e' : '#444'; g.fillRect(b.x0 * S, b.z0 * S, (b.x1 - b.x0) * S, (b.z1 - b.z0) * S); }
 }
 function hud() {
   if (!me) return; const w = WEAPONS[me.weapon], a = me.ammo[me.weapon];
-  put('hp', String(me.hp)); $('bar').firstChild.style.width = me.hp + '%'; $('bar').firstChild.style.background = me.hp > 35 ? 'var(--teal)' : 'var(--coral)';
+  put('hp', String(me.hp)); $('bar').firstChild.style.width = me.hp + '%';
   put('mag', `${a.mag} / ${a.res}`); put('wname', me.reload ? 'Recargando' : w.name); put('nA', String(score[0])); put('nB', String(score[1]));
   const t = Math.max(0, Math.ceil(phase === 'live' ? phaseT : phase === 'ready' ? ROUND : 0)); put('time', `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`);
   put('alive', [0, 1].map(k => ents.filter(e => e.team === k && e.alive).length).join(' vs '));
@@ -696,7 +696,11 @@ function overlay(dt) {
   g.drawImage(mapBase, -120, -140);
   for (const e of ents) {
     if (!e.alive || (e.team && !(e.spotted > now))) continue;
-    g.save(); g.translate(e.pos.x * S, e.pos.z * S); g.rotate(-e.yaw); g.fillStyle = e === me ? '#ffd166' : e.team ? '#ff5a3c' : '#35c4bd'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(-8, 8); g.fill(); g.restore();
+    g.save(); g.translate(e.pos.x * S, e.pos.z * S); g.rotate(-e.yaw); g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath();
+    // Sin color, se distinguen por forma: J1 triángulo relleno, compañero triángulo hueco, enemigo aspa
+    if (e.team) { g.moveTo(-7, -7); g.lineTo(7, 7); g.moveTo(7, -7); g.lineTo(-7, 7); g.stroke(); }
+    else { g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(-8, 8); g.closePath(); if (e === me) g.fill(); else { g.fillStyle = '#000'; g.fill(); g.stroke(); } }
+    g.restore();
   }
 }
 function board(on) {
