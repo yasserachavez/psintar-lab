@@ -360,19 +360,69 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
 
   // Vehículos parados: dan cobertura en la recta. Todos miran a lo largo de z
   const wheels = (g, w, zs, r = .36) => { for (const z of zs) for (const s of [-1, 1]) { const a = cyl(0x1d1d20, r, r, .24, s * w, r, z, g, 14), b = cyl(0xb4bac0, r * .5, r * .5, .25, s * w, r, z, g, 10); a.rotation.z = b.rotation.z = Math.PI / 2; } };
+  // Perfil lateral (z, y) extruido a lo ancho; arches: huecos de las ruedas [z, altura del eje, radio]
+  const side = (g, c, pts, w, x = 0, arches = [], bev = .035) => {
+    const s = new THREE.Shape(), y0 = pts[0][1]; s.moveTo(...pts[0]);
+    for (const [cz, cy, R] of arches) { const a = Math.asin((y0 - cy) / R); s.lineTo(cz - Math.cos(a) * R, y0); s.absarc(cz, cy, R, Math.PI - a, a, true); }
+    for (const q of pts.slice(1)) s.lineTo(...q); s.closePath();
+    const o = new THREE.ExtrudeGeometry(s, { depth: w - bev * 2, bevelEnabled: bev > 0, bevelSize: bev, bevelThickness: bev, bevelSegments: 2, curveSegments: 10 }); o.translate(0, 0, bev - w / 2); o.rotateY(-Math.PI / 2);
+    return mesh(o, C(c), x, 0, 0, g);
+  };
+  const rim = (g, w, z, r, n, c, hub, split) => { for (const s of [-1, 1]) { // llanta con rin de n rayos
+    const o = (m, a, l, d) => { const q = cyl(m, a, a, l, s * d, r, z, g, 22); q.rotation.z = Math.PI / 2; }; o(0x141416, r, .27, w); o(hub, r * .72, .28, w); o(c, r * .17, .3, w);
+    for (let k = 0; k < n; k++) for (const e of split ? [-.11, .11] : [0]) { const a = k / n * 6.2832 + e, q = box(c, .03, r * .62, r * (split ? .085 : .17), s * (w + .135), r + Math.cos(a) * r * .38, z + Math.sin(a) * r * .38, g); q.rotation.x = a; }
+    const lip = mesh(new THREE.TorusGeometry(r * .71, r * .045, 6, 26), C(c), s * (w + .135), r, z, g); lip.rotation.y = Math.PI / 2;
+  } };
+  const truck = (g, c) => { // camioneta grande de doble cabina
+    const K = 0x0c0c0e, GL = 0x1a222b, CR = 0x8d9298, DK = 0x24262a, LED = 0xfdf6e0, AR = [[-1.88, .47, .57], [1.86, .47, .57]];
+    side(g, c, [[-2.86, .56], [2.9, .56], [2.94, 1.3], [.98, 1.31], [-1.02, 1.33], [-2.6, 1.27], [-2.88, 1.14]], 2.06, 0, AR); box(K, 1.7, .5, 5.3, 0, .72, 0, g);
+    side(g, c, [[-1.12, 1.28], [.98, 1.28], [.86, 1.95], [.7, 1.99], [-.32, 1.99], [-.46, 1.95]], 1.78);
+    side(g, GL, [[-.86, 1.36], [-.06, 1.36], [-.06, 1.86], [-.38, 1.86]], 1.82, 0, [], .01); side(g, GL, [[.04, 1.36], [.82, 1.36], [.74, 1.86], [.04, 1.86]], 1.82, 0, [], .01); // ventanillas
+    const ws = box(GL, 1.58, .84, .03, 0, 1.625, -.81, g); ws.rotation.x = .78; box(GL, 1.5, .44, .04, 0, 1.63, .935, g).rotation.x = -.17;
+    side(g, c, [[-2.5, 1.27], [-1.1, 1.3], [-1.12, 1.39], [-2.3, 1.36]], 1.1); for (const s of [-1, 1]) box(K, .22, .03, .5, s * .34, 1.395, -1.55, g); // domo del cofre y tomas de aire
+    box(K, 1.66, .035, 1.8, 0, 1.325, 1.94, g); for (const s of [-1, 1]) box(DK, .13, .07, 1.92, s * .95, 1.35, 1.95, g); box(c, 1.9, .1, .1, 0, 1.33, 2.9, g); // caja
+    box(K, 1.42, .56, .06, 0, .98, -2.9, g); for (let k = 0; k < 5; k++) box(CR, 1.36, .035, .05, 0, .77 + k * .105, -2.93, g); for (let k = -4; k <= 4; k++) box(DK, .03, .5, .04, k * .15, .98, -2.925, g); box(CR, 1.5, .05, .07, 0, 1.28, -2.88, g); box(0xb3262a, .3, .07, .03, 0, .98, -2.965, g); // parrilla
+    for (const s of [-1, 1]) {
+      box(K, .3, .5, .1, s * .87, 1, -2.87, g); box(LED, .05, .46, .06, s * .99, 1, -2.915, g); box(LED, .25, .05, .06, s * .88, 1.215, -2.915, g); box(LED, .25, .05, .06, s * .88, .79, -2.915, g); box(0xe8e2cc, .13, .15, .05, s * .86, 1, -2.915, g); // faros en C
+      box(0xb01e1a, .13, .42, .08, s * .97, 1.08, 2.94, g); box(LED, .1, .1, .085, s * .97, 1.02, 2.945, g); box(0xc0392b, .06, .06, .03, s * .72, .52, -3.04, g);
+      box(DK, .2, .07, 2.1, s * 1.05, .5, 0, g); for (const z of [-.06, .96]) box(K, .012, .74, .014, s * 1.034, .95, z, g); box(K, .012, .74, .014, s * 1.034, .95, -1.02, g); for (const z of [-.22, .78]) box(CR, .03, .035, .2, s * 1.04, 1.2, z, g); // estribo, puertas y manijas
+      box(K, .16, .04, .06, s * 1.0, 1.42, -.84, g); box(c === 0xf2f2ef ? K : c, .15, .34, .12, s * 1.15, 1.5, -.86, g); box(0x9fb0bd, .12, .28, .02, s * 1.15, 1.5, -.795, g); box(CR, .02, .1, .34, s * 1.035, 1.13, -1.3, g);
+      for (const [z, cy, R] of AR) { const a = mesh(new THREE.TorusGeometry(R + .015, .035, 6, 16, Math.PI), C(K), s * 1.02, cy, z, g); a.rotation.y = Math.PI / 2; }
+      box(DK, .035, .05, 1.1, s * .74, 2.03, .2, g);
+    }
+    box(DK, 2.04, .3, .24, 0, .54, -2.92, g); box(K, 1.2, .16, .26, 0, .56, -2.93, g); box(CR, 1, .05, .27, 0, .42, -2.93, g); box(CR, 2, .2, .2, 0, .58, 2.98, g); box(0xf0f0ea, .34, .16, .02, 0, .62, 3.09, g); box(c, .5, .07, .03, 0, 1.12, 2.985, g);
+    for (let k = -2; k <= 2; k++) box(0xffa726, .09, .035, .05, k * .2, 2.03, -.3, g); rim(g, .9, -1.88, .47, 6, 0xa9adb3, 0x1a1a1d, true); rim(g, .9, 1.86, .47, 6, 0xa9adb3, 0x1a1a1d, true);
+  };
+  const sport = (g, c) => { // deportivo bajo y ancho, de cofre largo
+    const K = 0x0c0c0e, GL = 0x161c23, SV = 0xc6cad0, AR = [[-1.45, .36, .42], [1.38, .37, .43]];
+    side(g, c, [[-2.26, .27], [2.24, .27], [2.38, .6], [2.34, .98], [1.7, 1.03], [-.7, .95], [-1.7, .88], [-2.2, .76], [-2.36, .6]], 1.86, 0, AR, .05); box(K, 1.5, .4, 4, 0, .42, 0, g);
+    for (const s of [-1, 1]) { side(g, c, [[.72, .5], [2.1, .5], [2.2, .86], [1.6, 1], [.95, .88]], .16, s * .9, [AR[1]], .06); side(g, c, [[-2.05, .55], [-.85, .55], [-.9, .86], [-1.5, .88], [-2, .74]], .12, s * .9, [AR[0]], .05); }
+    side(g, c, [[-.82, .93], [1.86, 1], [.98, 1.3], [.62, 1.345], [.12, 1.335], [-.02, 1.31]], 1.46, 0, [], .06); // techo
+    side(g, GL, [[-.55, 1.0], [.95, 1.02], [.78, 1.25], [.12, 1.275]], 1.5, 0, [], .01); side(g, GL, [[1.05, 1.04], [1.3, 1.06], [.98, 1.22]], 1.5, 0, [], .01);
+    const ws = box(GL, 1.3, .84, .03, 0, 1.196, -.458, g); ws.rotation.x = 1.127; const rw = box(GL, 1.2, .8, .03, 0, 1.222, 1.446, g); rw.rotation.x = -1.24; box(K, .9, .012, .42, 0, 1.352, .36, g);
+    side(g, c, [[-2.0, .8], [-.85, .93], [-.9, .985], [-1.85, .87]], .84, 0, [], .03); for (const s of [-1, 1]) box(K, .2, .02, .42, s * .24, .965, -1.18, g).rotation.x = -.1; // cofre con salidas de aire
+    box(K, 1.5, .1, .1, 0, .67, -2.345, g).rotation.x = .2; box(K, 1.36, .26, .1, 0, .43, -2.335, g); for (let k = 0; k < 3; k++) box(0x2b2d31, 1.3, .02, .03, 0, .36 + k * .07, -2.39, g); box(K, 1.8, .05, .3, 0, .245, -2.3, g); box(SV, .16, .05, .03, 0, .68, -2.405, g);
+    for (const s of [-1, 1]) {
+      const f = box(0x2a2d32, .42, .1, .12, s * .7, .7, -2.27, g); f.rotation.set(.2, s * -.3, s * .1); const l = box(0xfdf6e0, .36, .028, .05, s * .71, .735, -2.325, g); l.rotation.set(.2, s * -.3, s * .1);
+      const v = box(K, .2, .26, .08, s * .78, .45, -2.29, g); v.rotation.y = s * -.3; box(0xfdf6e0, .16, .025, .03, s * .76, .55, -2.355, g).rotation.y = s * -.3;
+      box(c, .22, .13, .14, s * 1.0, 1.05, -.42, g); box(K, .1, .03, .05, s * .88, 1.0, -.42, g); box(K, .012, .5, .012, s * .934, .68, -.62, g); box(K, .012, .5, .012, s * .934, .7, .62, g); box(K, .02, .035, .18, s * .935, .85, .42, g); box(K, .1, .08, 1.9, s * .9, .27, -.03, g);
+      for (const x of [.5, .76]) box(0xe0221c, .21, .1, .05, s * x, .83, 2.435, g); const e = cyl(SV, .055, .055, .16, s * .6, .33, 2.36, g, 12); e.rotation.x = Math.PI / 2;
+    }
+    box(K, 1.66, .17, .05, 0, .83, 2.42, g); box(c, 1.62, .035, .24, 0, 1.115, 2.18, g); for (const s of [-1, 1]) box(c, .05, .1, .16, s * .7, 1.06, 2.16, g); box(K, 1.5, .2, .08, 0, .4, 2.34, g); box(0xf0f0ea, .34, .15, .02, 0, .62, 2.45, g); // alerón y difusor
+    rim(g, .86, -1.45, .37, 5, SV, 0x2a2c30, true); rim(g, .87, 1.38, .38, 5, SV, 0x2a2c30, true);
+  };
   const car = (type, x, z, c, turn, across = false) => { // across: atravesada en la carretera (solo combi)
     const g = new THREE.Group(), gl = 0x26323e, f = turn ? -1 : 1; g.position.set(x, 0, z); g.rotation.y = across ? Math.PI / 2 : turn ? Math.PI : 0; props.add(g);
-    if (type === 'pickup') {
-      box(c, 1.86, .5, 5, 0, .65, 0, g); box(c, 1.8, .22, 1.5, 0, 1, -1.72, g); box(c, 1.66, .72, 1.6, 0, 1.36, -.2, g); box(gl, 1.7, .42, 1.2, 0, 1.42, -.2, g); box(gl, 1.46, .44, 1.64, 0, 1.42, -.2, g); for (const s of [-1, 1]) box(c, .08, .34, 1.85, s * .88, 1.05, 1.55, g); box(c, 1.8, .34, .08, 0, 1.05, 2.46, g);
-      box(0xb98a52, .9, .4, .7, -.2, 1.1, 1.2, g); wheels(g, .86, [-1.55, 1.5], .39); solid(x, 0, z, 1.9, 1.2, 5, 'metal'); solid(x, 0, z - .2 * f, 1.7, 1.74, 1.65, 'metal');
-    } else if (type === 'combi') {
+    if (type === 'troca') { truck(g, c); solid(x, 0, z, 2.08, 1.36, 5.9, 'metal'); solid(x, 0, z + .1 * f, 1.8, 2, 1.8, 'metal'); return; }
+    if (type === 'deportivo') { sport(g, c); solid(x, 0, z, 1.9, .95, 4.7, 'metal'); solid(x, 0, z + .5 * f, 1.5, 1.34, 1.7, 'metal'); return; }
+    if (type === 'combi') {
       box(c, 1.86, .7, 4.6, 0, .75, 0, g); box(0xf3f1ea, 1.82, .85, 4.45, 0, 1.5, .04, g); box(gl, 1.86, .46, 3.7, 0, 1.55, .15, g); box(gl, 1.5, .5, 4.5, 0, 1.55, 0, g); box(0xf3f1ea, 1.7, .1, 4.2, 0, 1.97, .05, g); wheels(g, .84, [-1.45, 1.4]); solid(x, 0, z, across ? 4.6 : 1.9, 2.02, across ? 1.9 : 4.6, 'metal');
     } else {
       box(c, 1.76, .5, 4.3, 0, .62, 0, g); box(c, 1.5, .5, 2, 0, 1.1, .2, g); box(gl, 1.54, .34, 1.7, 0, 1.12, .2, g); box(gl, 1.32, .36, 2.04, 0, 1.12, .2, g); wheels(g, .8, [-1.35, 1.35], .33); solid(x, 0, z, 1.8, .9, 4.3, 'metal'); solid(x, 0, z + .2 * f, 1.54, 1.36, 2.04, 'metal');
     }
-    const n = type === 'pickup' ? 2.5 : type === 'combi' ? 2.3 : 2.15; for (const s of [-1, 1]) { box(0xfff3c8, .3, .16, .04, s * .62, .72, -n, g); box(0xc0241c, .26, .16, .04, s * .66, .72, n, g); } for (const s of [-1, 1]) box(0x8b9198, 1.8, .14, .1, 0, .43, s * n, g);
+    const n = type === 'combi' ? 2.3 : 2.15; for (const s of [-1, 1]) { box(0xfff3c8, .3, .16, .04, s * .62, .72, -n, g); box(0xc0241c, .26, .16, .04, s * .66, .72, n, g); } for (const s of [-1, 1]) box(0x8b9198, 1.8, .14, .1, 0, .43, s * n, g);
   };
-  for (const s of [-1, 1]) { const t = s < 0; car('pickup', 3 * s, 15 * s, t ? 0xb3261e : 0x2b5fa3, t); car('combi', -2.9 * s, 27 * s, t ? 0x2f8f7a : 0xd98a1f, !t); car('sedan', 2.7 * s, 40 * s, t ? 0xe6e6e2 : 0x5b5f66, t); }
+  for (const s of [-1, 1]) { const t = s < 0; car('troca', 3 * s, 15 * s, t ? 0xf2f2ef : 0x17181c, t); car('combi', -2.9 * s, 27 * s, t ? 0x2f8f7a : 0xd98a1f, !t); car(t ? 'sedan' : 'deportivo', 2.7 * s, 40 * s, t ? 0xe6e6e2 : 0xc4141c, t); }
   car('combi', 1.5, 50.4, 0x3f7fb5, false, true); // barrera en la salida de los Aliados: tapa los tiros del jefe
   { // Tráiler atravesado en el centro: la caja calcinada es una barrera baja. Se dispara por encima, pero no se puede saltar
     const BURNT = [0x1a1918, 0x242120, 0x2f2a27, 0x3a2f29, 0x5e3521, 0x74432a], ash = 0x6d6965, soot = () => pick(BURNT), TOP = 1.25;
