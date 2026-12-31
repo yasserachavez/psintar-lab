@@ -222,11 +222,12 @@ for (const s of [-1, 1]) {
 
 for (const [mat, list] of world) mesh(merge(list), mat, 0, 0, 0);
 
+let bagGeo;
 {
   // Un saco: almohadilla redondeada con los extremos fruncidos en el eje largo
   const g = new THREE.SphereGeometry(1, isTouch ? 6 : 8, isTouch ? 4 : 5).rotateZ(Math.PI / 2), a = g.attributes.position, f = (v, e) => Math.sign(v) * Math.abs(v) ** e * .5;
   for (let i = 0; i < a.count; i++) a.setXYZ(i, f(a.getX(i), .75), f(a.getY(i), .62), f(a.getZ(i), .62));
-  g.computeVertexNormals();
+  g.computeVertexNormals(); bagGeo = g;
   const im = new THREE.InstancedMesh(g, M.cover, bags.length), o = new THREE.Object3D(), c = new THREE.Color();
   bags.forEach(([x, y, z, l, h, d, ry], i) => { o.position.set(x, y, z); o.rotation.y = ry; o.scale.set(l * 1.05, h * 1.16, d * 1.08); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHSL(rnd(.09, .115), rnd(.1, .3), rnd(.72, .95))); });
   im.castShadow = im.receiveShadow = true; im.frustumCulled = false; root.add(im);
@@ -1327,7 +1328,7 @@ if (isTouch) {
 }
 
 // ---------- Portada ----------
-// Escena propia sobre blanco: las letras caen, agrietan el piso y el Barrett se apoya en ellas como en un saco de arena
+// Escena propia sobre blanco: las letras caen, agrietan el piso y Picoporte cae tirado encima, apuntando con el Barrett
 const home = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(26, 1, .1, 200), t: 0, on: true, end: 2.3 };
 {
   const s = home.scene, W = 7.75; s.background = new THREE.Color(0xffffff);
@@ -1363,16 +1364,25 @@ const home = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(26, 1,
     const g = new THREE.ExtrudeGeometry(poly(pts), { depth: .1, bevelEnabled: false }).rotateX(-Math.PI / 2), m = mesh(g, slabM, x * 1.03, 0, z * 1.12, s);
     home.slabs.push({ m, rx: (z > 0 ? -1 : 1) * rnd(.12, .42), rz: (x > 0 ? 1 : -1) * rnd(0, .22) * (Math.abs(x) > W / 2 ? 1.8 : 1), y: rnd(-.02, .07) });
   }
-  // Barrett: la culata descansa en el «2» y el bípode en la «s», que es más baja
-  const gun = gunModel('sniper', true), K = 5; bake(gun, [], new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .15 })).castShadow = true;
-  gun.scale.setScalar(K); gun.rotation.y = -Math.PI / 2; home.gun = gun; s.add(gun); home.gunY = 1.9 + SINK + .035 + .243 * K;
-  gun.position.set(GLYPHS[2][0] - W / 2 + .8 - .335 * K, home.gunY, 0);
+  // Picoporte pecho tierra sobre el título: piernas en el «2», pecho sobre sacos en la «s» y bípode del Barrett en el «4»
+  const K = 2.9, KP = K / 1.15, LEAN = .9, duo = new THREE.Group(), gun = gunModel('sniper', true); s.add(duo);
+  bake(gun, [], new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .15 })).castShadow = true; gun.scale.setScalar(K); gun.rotation.y = -Math.PI / 2; duo.add(gun);
+  home.gunY = 2.6 + SINK + .035 + .243 * K; duo.position.set(GLYPHS[3][0] - W / 2 + .28 - .335 * K, home.gunY, 0);
+  {
+    const b = soldier(0, false, false, false, true), man = b.g; scene.remove(man); scene.remove(b.shade); b.arms.remove(b.gun); duo.add(man);
+    man.scale.setScalar(KP); man.rotation.y = -Math.PI / 2; b.up.rotation.x = -LEAN; b.arms.position.y = .55; b.arms.rotation.x = LEAN; // tronco inclinado, brazos al frente
+    b.head.position.set(.03, .635, .123); b.head.rotation.set(LEAN - .04, -1.08, -.05); // la cara, hacia quien mira la portada
+    b.legs.forEach((l, k) => { l.rotation.set(-1.83, 0, (k ? 1 : -1) * .13); });
+    man.position.set(-(.32 + .55 * Math.sin(LEAN)) * KP, (.02 - .82 - .55 * Math.cos(LEAN)) * KP, -.09 * KP); man.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  }
+  for (const [x, y, z, l, a] of [[.42, 0, -.28, .86, .03], [1.14, 0, -.28, .8, -.04], [.4, 0, .28, .84, -.03], [1.13, 0, .28, .82, .05], [.58, 1, -.27, .9, .06], [.58, 1, .27, .9, -.05]]) { // van con la letra
+    const q = mesh(bagGeo, M.cover, x, 1.9 + .035 + .2 + y * .37, z, home.letters[2]); q.scale.set(l, .46, .6); q.rotation.y = a; }
   home.pose = t => {
     const land = (d, l) => { const q = clamp((t - d) / l, 0, 1); return 1 - q * q; }; // caída: 1 arriba, 0 en su sitio
     home.letters.forEach((m, i) => { m.position.y = SINK + land(i * .13, .42) * 9; });
     const q = clamp((t - .42) / .75, 0, 1), k = 1 - (1 - q) ** 3; home.cracks.visible = home.pit.visible = k > 0; home.cracks.scale.set(.45 + k * .55, 1, .2 + k * .8); home.pit.scale.set(.9 + k * .1, 1, .6 + k * .4);
     for (const { m, rx, rz, y } of home.slabs) { m.visible = k > 0; m.rotation.x = rx * k; m.rotation.z = rz * k; m.position.y = -.1 + (y + .06) * k; }
-    const f = land(1.05, .5), b = t > 1.55 ? Math.sin((t - 1.55) * 16) * Math.exp((1.55 - t) * 7) : 0; gun.position.y = home.gunY + f * 7 + Math.abs(b) * .14; gun.rotation.z = f * .3 + b * .03;
+    const f = land(1.05, .5), b = t > 1.55 ? Math.sin((t - 1.55) * 16) * Math.exp((1.55 - t) * 7) : 0; duo.position.y = home.gunY + f * 7 + Math.abs(b) * .14; duo.rotation.z = f * .3 + b * .03;
     home.shake = t > .4 && t < 1.2 ? Math.sin(t * 70) * .05 * (1.2 - t) : 0;
   };
   home.fit = () => { // el título ocupa el hueco que deja la tarjeta del mapa
