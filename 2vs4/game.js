@@ -28,6 +28,7 @@ const isTouch = matchMedia('(pointer:coarse)').matches;
 
 const cfg = { diff: 1, sens: 1, vol: .7 };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('cuatro-vientos') || '{}')); } catch {}
+if (cfg.role !== 0) cfg.role = 1; // especialidad del compañero: 0 francotirador, 1 fusilero
 const save = () => { try { localStorage.setItem('cuatro-vientos', JSON.stringify(cfg)); } catch {} };
 
 // ---------- Escena ----------
@@ -610,6 +611,23 @@ const scarfTex = tex(256, (g, s) => {
   g.fillStyle = '#17171b'; g.fillRect(0, 176, s, 80); g.fillStyle = '#c9c9d0'; g.fillRect(0, 186, s, 6); g.fillRect(0, 238, s, 6);
   for (let i = 0; i < 16; i++) g.fillRect(i * 16, 206 + (i % 2) * 10, 10, 8);
 });
+// Máscara del compañero: calavera con el verde, blanco y rojo de la bandera sobre pasamontañas negro
+const skullTex = tex(512, (g, s) => {
+  const X = u => u * s, face = () => { g.beginPath(); g.moveTo(X(.5), X(.1)); g.bezierCurveTo(X(.86), X(.1), X(.92), X(.3), X(.86), X(.44)); g.bezierCurveTo(X(.85), X(.54), X(.78), X(.56), X(.74), X(.62)); g.lineTo(X(.7), X(.82)); g.quadraticCurveTo(X(.6), X(.92), X(.5), X(.92)); g.quadraticCurveTo(X(.4), X(.92), X(.3), X(.82)); g.lineTo(X(.26), X(.62)); g.bezierCurveTo(X(.22), X(.56), X(.15), X(.54), X(.14), X(.44)); g.bezierCurveTo(X(.08), X(.3), X(.14), X(.1), X(.5), X(.1)); g.closePath(); };
+  g.fillStyle = '#141416'; g.fillRect(0, 0, s, s); g.save(); face(); g.clip();
+  g.fillStyle = '#0a8a4c'; g.fillRect(0, 0, X(.37), s); g.fillStyle = '#f6f4ec'; g.fillRect(X(.37), 0, X(.26), s); g.fillStyle = '#d3202c'; g.fillRect(X(.63), 0, s, s);
+  const dark = (x, y, a, b, o) => { const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(0,0,0,${o})`); q.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(X(x), X(y)); g.scale(X(a), X(b)); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
+  for (const m of [-1, 1]) { dark(.5 + m * .27, .63, .12, .13, .75); dark(.5 + m * .17, .4, .17, .14, .55); dark(.5 + m * .36, .3, .08, .2, .45); } dark(.5, .74, .25, .1, .3); // pómulos hundidos
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = X(.014); for (const m of [-1, 1]) { g.beginPath(); g.moveTo(X(.5 + m * .31), X(.52)); g.quadraticCurveTo(X(.5 + m * .22), X(.56), X(.5 + m * .13), X(.53)); g.stroke(); }
+  g.fillStyle = '#08080a';
+  for (const m of [-1, 1]) { g.beginPath(); g.moveTo(X(.5 + m * .07), X(.4)); g.bezierCurveTo(X(.5 + m * .09), X(.31), X(.5 + m * .25), X(.29), X(.5 + m * .275), X(.37)); g.bezierCurveTo(X(.5 + m * .29), X(.47), X(.5 + m * .11), X(.51), X(.5 + m * .07), X(.4)); g.fill(); }
+  g.beginPath(); g.moveTo(X(.5), X(.47)); g.bezierCurveTo(X(.56), X(.52), X(.57), X(.59), X(.535), X(.6)); g.lineTo(X(.5), X(.575)); g.lineTo(X(.465), X(.6)); g.bezierCurveTo(X(.43), X(.59), X(.44), X(.52), X(.5), X(.47)); g.fill();
+  g.beginPath(); g.moveTo(X(.29), X(.725)); g.quadraticCurveTo(X(.5), X(.765), X(.71), X(.725)); g.lineTo(X(.7), X(.745)); g.quadraticCurveTo(X(.5), X(.79), X(.3), X(.745)); g.fill(); // mordida
+  g.strokeStyle = '#08080a'; g.lineWidth = X(.011); for (let i = -4; i <= 4; i++) { const x = .5 + i * .043, y = .755 - Math.abs(i) * .004; g.beginPath(); g.moveTo(X(x), X(y - .075)); g.lineTo(X(x + i * .001), X(y + .07)); g.stroke(); }
+  g.lineWidth = X(.007); for (const c of [[.44, .2, .46, .26, .43, .31, .45, .35], [.69, .18, .66, .24, .7, .28], [.33, .84, .36, .8, .35, .77], [.62, .87, .6, .82, .63, .8]]) { g.beginPath(); g.moveTo(X(c[0]), X(c[1])); for (let i = 2; i < c.length; i += 2) g.lineTo(X(c[i]), X(c[i + 1])); g.stroke(); } // grietas
+  g.restore(); face(); g.strokeStyle = '#08080a'; g.lineWidth = X(.012); g.stroke();
+});
+const skullMat = new THREE.MeshLambertMaterial({ map: skullTex });
 const scarfMat = new THREE.MeshLambertMaterial({ map: scarfTex });
 function rose(r) { // emblema del juego: rosa de los vientos de cuatro puntas
   const q = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .3 : r; q[i ? 'lineTo' : 'moveTo'](Math.sin(a) * d, Math.cos(a) * d); } return new THREE.ShapeGeometry(q);
@@ -622,7 +640,7 @@ const plaidMat = new THREE.MeshLambertMaterial({ map: tex(256, (g, s) => {
   g.fillStyle = 'rgba(0,0,0,.06)'; for (let i = 0; i < s; i += 4) g.fillRect(0, i, s, 1.5);
 }) });
 const uvs = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
-function soldier(team, civil = false, boss = false, chief = false) { // civil: enemigos vestidos de calle; el jefe va sin casco
+function soldier(team, civil = false, boss = false, chief = false, skull = false) { // civil: enemigos vestidos de calle; el jefe va sin casco
   const g = new THREE.Group(), ally = !team, street = !ally && civil, skin = flat(SKIN[team]), plaid = [];
   const check = (geo, x, y, z, p) => { let q = plaid.find(o => o.parent === p); if (!q) { q = new THREE.Group(); p.add(q); plaid.push(q); } return mesh(geo, M.white, x, y, z, q); };
   const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : street ? 0x2a4670 : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
@@ -631,13 +649,45 @@ function soldier(team, civil = false, boss = false, chief = false) { // civil: e
   const up = new THREE.Group(); up.position.y = .82; g.add(up);
   if (!street) tube(cloth, .2, .27, .62, .28, up);
   const head = new THREE.Group(); head.position.y = .76; up.add(head);
-  const scarfH = new THREE.Group(), scarfB = new THREE.Group();
+  const scarfH = new THREE.Group(), scarfB = new THREE.Group(), maskG = new THREE.Group();
   const eyes = () => { for (const s of [-1, 1]) { box(white, .038, .018, .01, s * .05, .03, -.166, head); box(M.dark, .016, .02, .012, s * .05, .03, -.168, head); box(M.dark, .05, .01, .012, s * .05, .056, -.166, head); } };
+  const helmet = flags => { // casco táctico negro: concha con orejeras, rieles, montura frontal, correas y bandera de México a cada lado
+    const shell = flat(0x222226), rail = flat(0x121214), felt = flat(0x34343a), HY = .055;
+    const dome = mesh(new THREE.SphereGeometry(.188, 20, 10, 0, 6.3, 0, 1.6), shell, 0, HY, .008, head); dome.scale.set(.98, 1, 1.06);
+    const rim = mesh(new THREE.CylinderGeometry(.187, .194, .03, 20), shell, 0, HY - .005, .008, head); rim.scale.z = 1.06;
+    const brim = box(shell, .22, .014, .05, 0, HY + .002, -.19, head); brim.rotation.x = -.22;
+    const nape = mesh(new THREE.CylinderGeometry(.186, .176, .085, 14, 1, true, -1.25, 2.5), new THREE.MeshStandardMaterial({ color: 0x222226, side: THREE.DoubleSide }), 0, HY - .05, .012, head); nape.scale.z = 1.05;
+    box(rail, .062, .075, .03, 0, HY + .075, -.182, head).rotation.x = .42; box(felt, .034, .045, .034, 0, HY + .075, -.186, head).rotation.x = .42; // montura
+    for (const s of [-1, 1]) {
+      const ear = box(shell, .022, .085, .13, s * .172, HY - .045, .035, head); ear.rotation.z = s * .06; box(felt, .006, .035, .07, s * .186, HY - .04, .035, head);
+      box(rail, .024, .036, .21, s * .19, HY + .032, .0, head); for (let k = 0; k < 6; k++) box(felt, .026, .018, .012, s * .192, HY + .032, -.075 + k * .03, head); box(rail, .03, .05, .035, s * .182, HY + .03, -.1, head); // riel
+      for (const [y0, z0, y1, z1] of [[HY - .02, -.075, -.125, -.105], [HY - .04, .09, -.115, -.075]]) { const a = V(s * .166, y0, z0), b = V(s * .085, y1, z1), q = box(rail, .012, a.distanceTo(b), .02, 0, 0, 0, head); q.position.copy(a).add(b).multiplyScalar(.5); q.quaternion.setFromUnitVectors(V(0, 1, 0), a.sub(b).normalize()); }
+      if (!flags) continue;
+      const flag = new THREE.Group(), n = V(s * .82, .57, .02).normalize(); flag.position.set(0, HY, .008).addScaledVector(n, .19); flag.lookAt(flag.position.clone().add(n)); head.add(flag);
+      [0x0c7a45, 0xf4f4f0, 0xc8202c].forEach((c, k) => box(flat(c), .042, .078, .012, (k - 1) * .042, 0, 0, flag)); box(rail, .134, .086, .008, 0, 0, -.003, flag);
+      const seal = mesh(new THREE.CylinderGeometry(.014, .014, .003, 10), flat(0x6b4a24), 0, .002, .0075, flag); seal.rotation.x = Math.PI / 2; box(flat(0x3f7a3a), .022, .005, .003, 0, -.014, .0075, flag);
+    }
+    box(rail, .17, .022, .035, 0, -.135, -.09, head); // barbiquejo
+  };
   if (ally) {
     // Sudadera: elástico, bolsillo canguro, cordones y capucha caída
     tube(pants, .275, .275, .07, -.01, up); box(pants, .26, .15, .04, 0, .1, -.185, up);
     for (const s of [-1, 1]) box(white, .012, .13, .012, s * .05, .38, -.175, up);
     const hood = mesh(new THREE.SphereGeometry(.17, 12, 8), cloth, 0, .5, .13, up); hood.scale.set(1.05, .6, .7);
+    if (skull) { // Compañero: pasamontañas, máscara de calavera, casco con visión nocturna y micrófono
+      const blk = flat(0x141416), rub = flat(0x1c1c20), edge = flat(0x3a3a42), lens = flat(0x39ff88, { emissive: 0x0c8a3c });
+      mesh(new THREE.SphereGeometry(.152, 18, 14), blk, 0, -.02, -.01, head).scale.y = 1.12; tube(blk, .1, .15, .17, -.2, head, .95);
+      const f = mesh(new THREE.SphereGeometry(.16, 26, 20, Math.PI * 1.5 - 1.25, 2.5, .75, 2), M.white, 0, -.012, -.014, maskG); f.scale.y = 1.16; head.add(maskG);
+      helmet(false);
+      box(rub, .05, .05, .05, 0, .18, -.19, head); box(rub, .036, .09, .03, 0, .215, -.2, head).rotation.x = .3; box(rub, .2, .03, .04, 0, .255, -.2, head); // montura y puente
+      [-.115, -.042, .042, .115].forEach((x, k) => { // cuatro tubos levantados
+        const t = new THREE.Group(); t.position.set(x, .262, -.215); t.rotation.set(.3, x * -3.4, 0); head.add(t);
+        const c = (m, a, b, l, z) => { const q = mesh(new THREE.CylinderGeometry(a, b, l, 14), m, 0, 0, z, t); q.rotation.x = Math.PI / 2; };
+        c(rub, .034, .034, .1, 0); c(edge, .037, .037, .014, -.02); c(rub, .036, .042, .035, -.062); c(lens, .031, .031, .006, -.081); c(rub, .027, .03, .03, .06);
+      });
+      for (const s of [-1, 1]) { const q = mesh(new THREE.CylinderGeometry(.05, .055, .04, 14), rub, s * .178, -.025, .01, head); q.rotation.z = Math.PI / 2; mesh(new THREE.CylinderGeometry(.032, .032, .05, 12), edge, s * .182, -.025, .01, head).rotation.z = Math.PI / 2; } // auriculares
+      const mic = new THREE.CatmullRomCurve3([V(-.185, -.05, 0), V(-.175, -.1, -.09), V(-.11, -.115, -.165), V(-.05, -.112, -.185)]); mesh(new THREE.TubeGeometry(mic, 10, .006, 6), rub, 0, 0, 0, head); mesh(new THREE.SphereGeometry(.021, 10, 8), rub, -.045, -.112, -.186, head).scale.x = 1.4;
+    } else {
     // Cabeza envuelta: solo queda libre la franja de los ojos
     head.add(scarfH); up.add(scarfB);
     mesh(new THREE.SphereGeometry(.18, 18, 12), M.white, 0, 0, .01, scarfH);
@@ -648,6 +698,7 @@ function soldier(team, civil = false, boss = false, chief = false) { // civil: e
     for (const x of [.08, .13]) { const t = box(M.white, .035, .15, .02, x, 0, .19, scarfH); t.rotation.x = -.25; }
     const cowl = mesh(new THREE.TorusGeometry(.15, .065, 8, 18), M.white, 0, .57, -.01, scarfB); cowl.rotation.x = 1.5;
     const drape = mesh(new THREE.ConeGeometry(.2, .3, 4, 1), M.white, 0, .41, -.12, scarfB); drape.rotation.set(Math.PI, 0, 0); drape.scale.z = .5;
+    }
   } else if (street) {
     // Camisa a cuadros con cuello y botones, y cinturón
     const navy = flat(0x1f2a4a), tan = flat(0xa9683a), gold = flat(0xd9b45a), hair = flat(0x1d1512), cream = flat(0xe9dcc0);
@@ -660,22 +711,7 @@ function soldier(team, civil = false, boss = false, chief = false) { // civil: e
     for (const s of [-1, 1]) { box(skin, .025, .055, .04, s * .15, .0, 0, head); box(hair, .03, .02, .012, s * .05, .058, -.163, head); }
     mesh(new THREE.SphereGeometry(.16, 16, 10, 0, 6.3, 0, 1.75), hair, 0, .012, .018, head); box(hair, .22, .03, .04, 0, .078, -.135, head);
     if (!boss) {
-    // Casco táctico negro: concha con orejeras, rieles, montura frontal, correas y bandera de México a cada lado
-    const shell = flat(0x222226), rail = flat(0x121214), felt = flat(0x34343a), HY = .055;
-    const dome = mesh(new THREE.SphereGeometry(.188, 20, 10, 0, 6.3, 0, 1.6), shell, 0, HY, .008, head); dome.scale.set(.98, 1, 1.06);
-    const rim = mesh(new THREE.CylinderGeometry(.187, .194, .03, 20), shell, 0, HY - .005, .008, head); rim.scale.z = 1.06;
-    const brim = box(shell, .22, .014, .05, 0, HY + .002, -.19, head); brim.rotation.x = -.22;
-    const nape = mesh(new THREE.CylinderGeometry(.186, .176, .085, 14, 1, true, -1.25, 2.5), new THREE.MeshStandardMaterial({ color: 0x222226, side: THREE.DoubleSide }), 0, HY - .05, .012, head); nape.scale.z = 1.05;
-    box(rail, .062, .075, .03, 0, HY + .075, -.182, head).rotation.x = .42; box(felt, .034, .045, .034, 0, HY + .075, -.186, head).rotation.x = .42; // montura
-    for (const s of [-1, 1]) {
-      const ear = box(shell, .022, .085, .13, s * .172, HY - .045, .035, head); ear.rotation.z = s * .06; box(felt, .006, .035, .07, s * .186, HY - .04, .035, head);
-      box(rail, .024, .036, .21, s * .19, HY + .032, .0, head); for (let k = 0; k < 6; k++) box(felt, .026, .018, .012, s * .192, HY + .032, -.075 + k * .03, head); box(rail, .03, .05, .035, s * .182, HY + .03, -.1, head); // riel
-      for (const [y0, z0, y1, z1] of [[HY - .02, -.075, -.125, -.105], [HY - .04, .09, -.115, -.075]]) { const a = V(s * .166, y0, z0), b = V(s * .085, y1, z1), q = box(rail, .012, a.distanceTo(b), .02, 0, 0, 0, head); q.position.copy(a).add(b).multiplyScalar(.5); q.quaternion.setFromUnitVectors(V(0, 1, 0), a.sub(b).normalize()); }
-      const flag = new THREE.Group(), n = V(s * .82, .57, .02).normalize(); flag.position.set(0, HY, .008).addScaledVector(n, .19); flag.lookAt(flag.position.clone().add(n)); head.add(flag);
-      [0x0c7a45, 0xf4f4f0, 0xc8202c].forEach((c, k) => box(flat(c), .042, .078, .012, (k - 1) * .042, 0, 0, flag)); box(rail, .134, .086, .008, 0, 0, -.003, flag);
-      const seal = mesh(new THREE.CylinderGeometry(.014, .014, .003, 10), flat(0x6b4a24), 0, .002, .0075, flag); seal.rotation.x = Math.PI / 2; box(flat(0x3f7a3a), .022, .005, .003, 0, -.014, .0075, flag);
-    }
-    box(rail, .17, .022, .035, 0, -.135, -.09, head); // barbiquejo
+      helmet(true);
     } else mesh(new THREE.SphereGeometry(.166, 16, 10, 0, 6.3, 0, 1.35), hair, 0, .022, .008, head);
     tube(skin, .08, .09, .12, -.17, head, 1);
   } else {
@@ -730,9 +766,9 @@ function soldier(team, civil = false, boss = false, chief = false) { // civil: e
     } else { box(M.dark, .15, .14, .27, 0, -.77, -.045, l); box(M.dark, .14, .16, .15, 0, -.66, .01, l); box(gear, .13, .1, .04, 0, -.4, -.09, l); } // botas y rodillera
     return l;
   });
-  if (ally) { bake(scarfH, [], scarfMat); bake(scarfB, [], scarfMat); }
+  if (skull) bake(maskG, [], skullMat); else if (ally) { bake(scarfH, [], scarfMat); bake(scarfB, [], scarfMat); }
   for (const q of plaid) bake(q, [], plaidMat);
-  bake(head, [scarfH, ...plaid]); bake(arms, plaid); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB, ...plaid]);
+  bake(head, [scarfH, maskG, ...plaid]); bake(arms, plaid); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB, ...plaid]);
   const gun = new THREE.Mesh(botGun('ak'), painted); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
   const shade = new THREE.Mesh(shadeGeo, shadeMat); scene.add(shade);
   scene.add(g); return { g, up, head, arms, legs, gun, shade };
@@ -894,9 +930,10 @@ for (const id of ORDER) {
 let ents = [], me = null, phase = 'menu', phaseT = 0, now = 0, score = [0, 0], swapped = false, playing = false, locked = false, dragLook = false;
 const input = { x: 0, z: 0, jump: false, crouch: false, fire: false, aim: false, trigger: false };
 const keys = {};
-const NAMES = [['Nilo'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
+const NAMES = [['Picoporte'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
+const ROLES = [{ gun: 'sniper', text: 'Usa el Barrett .50. Si se queda sin balas, saca la pistola.' }, { gun: 'ak', text: 'Usa la AK-47. Si se queda sin balas, saca la pistola.' }];
 function newEnt(team, name, bot, boss = false, chief = false) {
-  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, chief, nades: 0, toss: 0, body: soldier(team, cur.street, boss, chief), ai: {} };
+  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, chief, nades: 0, toss: 0, body: soldier(team, cur.street, boss, chief, bot && !team), ai: {} };
 }
 function newMatch() {
   if (ents.length) for (const e of ents) e.kills = e.deaths = 0; // se reutilizan los personajes
@@ -914,7 +951,8 @@ function newRound() {
     e.pos.set((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 3 * side, 0, side * (HZ - 2.5)); e.vel.set(0, 0, 0);
     Object.assign(e, { yaw: side > 0 ? 0 : Math.PI, pitch: 0, hp: 100, alive: true, duck: false, h: STAND, eye: 1.6, reload: 0, next: 0, punch: 0, punchY: 0, shots: 0, deadT: 0 });
     for (const k of ORDER) e.ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].res };
-    e.weapon = e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon;
+    e.main = e.bot && !e.team ? ROLES[cfg.role].gun : null; // el compañero respeta su especialidad
+    e.weapon = e.main || (e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon);
     e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0 };
     if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'sniper'; e.ammo.sniper.mag = magOf(e); } // doble vida y siempre con Barrett
     if (e.chief) { e.hp = 200; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: doble vida y una granada
@@ -1028,7 +1066,13 @@ function hurt(v, by, dmg, hs, at, dir) {
 }
 
 // ---------- Bots ----------
+function sidearm(e) { // arma principal vacía con un enemigo cerca: pistola. Al pasar el peligro vuelve a la suya y recarga
+  const a = e.ai, foe = a.target?.alive, held = e.weapon === 'pistol';
+  const next = !held && foe && !e.ammo[e.main].mag && e.ammo.pistol.mag && a.target.pos.distanceTo(e.pos) < 30 ? 'pistol' : held && (!e.ammo.pistol.mag || (!foe && now - (a.seen || 0) > 1)) ? e.main : null;
+  if (next) { if (next === e.main) e.ammo.pistol.mag = WEAPONS.pistol.mag; e.weapon = next; e.reload = 0; e.shots = 0; e.next = now + .45; giveGun(e); sound('in', e); }
+}
 function bot(e, dt) {
+  if (e.main) sidearm(e);
   const L = LEVELS[cfg.diff], a = e.ai, w = WEAPONS[e.weapon], eye = V(e.pos.x, e.pos.y + e.eye, e.pos.z);
   if ((a.think -= dt) <= 0) {
     a.think = .12; let best = null, bd = 1e9;
@@ -1307,7 +1351,7 @@ function thumbs() {
 // ---------- Menú ----------
 function screen(id) { // 'home' portada, 'setup' pantalla del mapa o pausa
   home.on = id === 'home'; $('home').hidden = !home.on; $('setup').hidden = home.on; $('menu').classList.toggle('white', home.on); $('menu').scrollTop = 0; dirty = 2;
-  if (home.on) home.fit();
+  if (home.on) home.fit(); else drawAlly();
 }
 function mapScreen(id) {
   if (cur !== MAPS[id]) { useMap(id); holeI = holes.count = 0; puffs.length = 0; }
@@ -1321,6 +1365,19 @@ $('back').onclick = () => { // desde la pausa abandona la partida
 addEventListener('keydown', e => { if (e.code === 'Escape' && !playing && !home.on && !me) screen('home'); });
 function seg(id, get, set) { const b = [...$(id).children], draw = () => b.forEach((x, i) => x.setAttribute('aria-pressed', i === get())); b.forEach((x, i) => x.onclick = () => { set(i); save(); draw(); }); draw(); }
 seg('diff', () => cfg.diff, i => { cfg.diff = i; });
+const drawAlly = () => { // retrato de Picoporte con el arma de su especialidad
+  if (!ally3d) {
+    const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(19.5, 1, .1, 20), sun = new THREE.DirectionalLight(0xffffff, 3), body = soldier(0, false, false, false, true);
+    s.background = new THREE.Color(0xd9d9d9); scene.remove(body.shade); s.add(body.g, new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 2.6), sun); sun.position.set(-2, 3, -4); body.g.rotation.y = -.42; body.arms.rotation.x = -.25; cam.position.set(0, 1.55, -2.75); cam.lookAt(0, 1.49, 0); ally3d = { s, cam, body };
+  }
+  const { s, cam, body } = ally3d, c = $('face'), r = renderer.domElement, k = c.width / c.height; body.gun.geometry = botGun(ROLES[cfg.role].gun);
+  cam.aspect = r.width / r.height; cam.fov = cam.aspect > k ? 19.5 : 19.5 * k / cam.aspect; cam.updateProjectionMatrix(); renderer.clear(); renderer.render(s, cam);
+  const h = Math.min(r.height, r.width / k), w = h * k; c.getContext('2d').drawImage(r, (r.width - w) / 2, (r.height - h) / 2, w, h, 0, 0, c.width, c.height); $('roleText').textContent = ROLES[cfg.role].text; dirty = 2;
+};
+let ally3d = null;
+seg('role', () => cfg.role, i => { // en plena partida cambia de arma al momento
+  cfg.role = i; const e = me && ents.find(e => e.main); if (e) { e.main = ROLES[i].gun; if (e.alive) { e.weapon = e.main; e.reload = 0; giveGun(e); } } drawAlly();
+});
 for (const k of ['sens', 'vol']) { $(k).value = cfg[k]; $(k).oninput = e => { cfg[k] = +e.target.value; save(); if (out) out.gain.value = cfg.vol; }; }
 function play(fresh) {
   audioOn(); playing = true; $('menu').hidden = true; $('hud').hidden = $('pause').hidden = false; $('touch').hidden = !isTouch; document.activeElement?.blur();

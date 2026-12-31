@@ -66,6 +66,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:2px;min-
 #menu :focus-visible{outline:2px solid #000;outline-offset:2px}
 #card .seg button[aria-pressed=true]{background:#000;color:#fff;font-weight:700}
 #card #play{background:#000;color:#fff;font-weight:700;font-size:20px;min-height:52px;padding:0 34px}#card #play:hover{background:#2b2b2b}
+#ally{display:flex;gap:14px;align-items:center;margin:0 0 14px}#face{width:132px;height:132px;flex:none;border-radius:2px;background:#d9d9d9}#ally>div:last-child{flex:1}#ally h2{font-size:18px;margin:0 0 8px}#card #roleText{margin:6px 0 0;font-size:14px;line-height:1.35}
 .row{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px}.row label{flex:1 1 150px}
 input[type=range]{display:block;width:100%;height:32px;accent-color:#000;margin:0}
 .go{display:flex;gap:8px;flex-wrap:wrap}.go button{min-height:52px}
@@ -79,7 +80,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
 @media(max-width:700px){#top small,#wname{display:none}#clock{min-width:54px}#top>div,#ammo,#pause{padding:0 8px}#life,#ammo{width:76px;padding:0 8px}#ammo{justify-content:center}#pause{left:92px}#life .num,#top .num,#ammo .num{font-size:15px}}
 @media(max-width:480px){#top{left:150px;transform:none}}
 @media(max-aspect-ratio:105/100){#home{align-items:flex-end;justify-content:center;padding-bottom:28px}#maps{width:min(520px,100%);display:grid;grid-template-columns:1fr 1fr;gap:0 10px}#maps h2{grid-column:1/-1}.map+.map{margin:0}}
-@media(max-height:420px){#setup{width:min(560px,100%);padding-block:8px}#card h1{font-size:30px}#card p{margin:3px 0 6px;font-size:14px;line-height:1.3;max-width:none}fieldset,.row{margin-bottom:4px}.go button,#card #play{min-height:44px}#maps{width:min(25vw,calc((100vh - 74px)*.88))}.map+.map{margin-top:8px}.map b{font-size:16px}.map span{padding:3px 9px 4px}}
+@media(max-height:420px){#ally{margin-bottom:4px}#ally #face{width:76px;height:76px}#ally h2{font-size:15px;margin:0 0 2px}#card #roleText{display:none}#setup{width:min(560px,100%);padding-block:8px}#card h1{font-size:30px}#card p{margin:3px 0 6px;font-size:14px;line-height:1.3;max-width:none}fieldset,.row{margin-bottom:4px}.go button,#card #play{min-height:44px}#maps{width:min(25vw,calc((100vh - 74px)*.88))}.map+.map{margin-top:8px}.map b{font-size:16px}.map span{padding:3px 9px 4px}}
 </style>
 </head>
 <body>
@@ -113,8 +114,9 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
 </section>
 <section id="setup" hidden><div id="card">
   <h1 id="title">Gaza</h1>
-  <p id="intro">Tú y un compañero CPU contra cuatro CPU. Elimina a los Enemigos antes de que acabe el reloj. Gana quien llegue a 8 rondas.</p>
+  <p id="intro">Tú y Picoporte contra cuatro CPU. Elimina a los Enemigos antes de que acabe el reloj. Gana quien llegue a 8 rondas.</p>
   <fieldset><legend>Dificultad</legend><div class="seg" id="diff"><button>Fácil</button><button>Normal</button><button>Difícil</button></div></fieldset>
+  <section id="ally" aria-labelledby="allyName"><canvas id="face" width="300" height="300" role="img" aria-label="Picoporte con máscara de calavera tricolor y casco con visión nocturna"></canvas><div><h2 id="allyName">Tu aliado: Picoporte</h2><div class="seg" id="role" role="group" aria-label="Especialidad"><button>Francotirador</button><button>Fusilero</button></div><p id="roleText"></p></div></section>
   <div class="row"><label>Sensibilidad<input type="range" id="sens" min="0.2" max="3" step="0.05"></label><label>Volumen<input type="range" id="vol" min="0" max="1" step="0.05"></label></div>
   <div class="go"><button id="play">Jugar</button><button id="restart" hidden>Partida nueva</button><button id="back">Volver</button></div>
   <dl id="keys"><dt>W A S D</dt><dd>moverse</dd><dt>Espacio</dt><dd>saltar</dd><dt>Shift o C</dt><dd>agacharse (en el aire subes más alto)</dd><dt>Clic izq. / der.</dt><dd>disparar / apuntar (la mira tiene 2 aumentos)</dd><dt>R</dt><dd>recargar</dd><dt>1 2 3, rueda, Q</dt><dd>cambiar de arma</dd><dt>Tab / Esc</dt><dd>marcador / menú</dd></dl>
