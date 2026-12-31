@@ -888,7 +888,7 @@ function newRound() {
     for (const k of ORDER) e.ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].res };
     e.weapon = e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon;
     e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0 };
-    if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'ak'; } // doble vida
+    if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'sniper'; } // doble vida y siempre con Barrett
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
   zoom = 0; vm.swap = 1; input.trigger = false;
