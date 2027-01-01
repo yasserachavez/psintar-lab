@@ -775,7 +775,6 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     grille(x, x, y + M, y + H, a - .03, b + .03, .2, .02); grille(x, w, y + M, y + H, a - .03, a - .03, .2, .02); grille(x, w, y + M, y + H, b + .03, b + .03, .2, .02); for (const k of [1, 1.95]) { rod(.03, .03, b - a, x, y + k, z); for (const e of [a - .03, b + .03]) rod(CUT - X, .03, .03, (x + w) / 2, y + k, e); }
     fence(s, X - .06, X, y + M, y + H, a - .06, b + .06); fence(s, X, CUT, y + M, y + H, a - .06, a); fence(s, X, CUT, y + M, y + H, b, b + .06);
   };
-  const rail = (x0, x1, y, z0, z1) => { grille(x0, x1, y, y + 1.05, z0, z1, .24, .03); const t = .04; solids.push({ x0: Math.min(x0, x1) - t, x1: Math.max(x0, x1) + t, y0: y, y1: y + 1.05, z0: Math.min(z0, z1) - t, z1: Math.max(z0, z1) + t, kind: 'gap' }); };
 
   // --- Casa: x de 4.9 a 12.1 y 12 m de largo. f: hacia dónde sube la escalera
   const BX = 8.5, X1 = 12, LEN = 6, RUN = .34, N = 10, UP = FH / N; // BX: por dónde cruzan los puentes
@@ -809,12 +808,11 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     const [a, b] = HUES[i + (s < 0 ? 5 : 0)], f = (i % 2 ? 1 : -1) * s, n = LV[i], ends = [-1, 1].filter(q => row[i + q] !== undefined), cross = !i || i === 4 ? null : n > 1 ? [2, Math.sign(z) * HIGH] : [1, .5];
     house(s, z, n, f, s > 0 && i === 2 ? null : K(a), b ? K(b) : null, { ends, cross });
   });
-  // --- Puentes de tablones con barandal: entre vecinos (del techo de una al segundo piso de la otra) y sobre la calle
+  // --- Puentes de tablones sin barandal: entre vecinos (del techo de una al segundo piso de la otra) y sobre la calle
   const plank = (x0, x1, y, z0, z1) => {
     solids.push({ x0, x1, y0: y - .12, y1: y, z0, z1, kind: 'wood' }); const ax = x1 - x0 > z1 - z0, L = ax ? x1 - x0 : z1 - z0, n = Math.round(L / .3), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     for (let i = 0; i < n; i++) { const t = (i + .5) / n * L, c = pick([0x8a6a48, 0x7a5c3e, 0x94754f, 0x6d5238]); ax ? box(c, L / n - .025, .06, z1 - z0, x0 + t, y - .03, cz) : box(c, x1 - x0, .06, L / n - .025, cx, y - .03, z0 + t); }
     for (const q of [-1, 1]) ax ? box(0x4a3626, L, .1, .12, cx, y - .1, cz + q * (z1 - z0) * .36) : box(0x4a3626, .12, .1, L, cx + q * (x1 - x0) * .36, y - .1, cz);
-    if (ax) { rail(x0, x1, y, z0 + .03, z0 + .03); rail(x0, x1, y, z1 - .03, z1 - .03); } else { rail(x0 + .03, x0 + .03, y, z0, z1); rail(x1 - .03, x1 - .03, y, z0, z1); }
   };
   for (const s of [-1, 1]) for (const z of [-27, -9, 9, 27]) plank(s * BX - .74, s * BX + .74, FH, z - 2.9, z + 2.9);
   plank(-CUT, CUT, FH, .5 - .74, .5 + .74); for (const s of [-1, 1]) plank(-CUT, CUT, FH * 2, s * HIGH - .74, s * HIGH + .74);
@@ -2111,6 +2109,10 @@ function bot(e, dt) {
   if (e.boss) return; // no sale del camión
   for (const o of ents) if (o !== e && o.alive) { const dx = e.pos.x - o.pos.x, dz = e.pos.z - o.pos.z, d = Math.hypot(dx, dz); if (d < .85 && d > .01) { wx += dx / d * .7; wz += dz / d * .7; } }
   const l = Math.hypot(wx, wz); if (l > 1) { wx /= l; wz /= l; }
+  if (cur.tall && e.ground && e.pos.y > 2) { // en los puentes no hay barandal: las CPU no dan el paso que las tira
+    const air = (x, z) => !blocked(x, e.pos.y - 1.2, z, 1.15), dx = Math.sign(wx || e.vel.x) * .4, dz = Math.sign(wz || e.vel.z) * .4;
+    if (dx && air(e.pos.x + dx, e.pos.z)) wx = e.vel.x = 0; if (dz && air(e.pos.x, e.pos.z + dz)) wz = e.vel.z = 0;
+  }
   physics(e, wx, wz, speed, a.stuck > .4, duck, dt);
 }
 
