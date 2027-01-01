@@ -759,17 +759,14 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     const P = (p, q, u, v) => along === 'z' ? put(c, s, at - .1, at + .1, u, v, p, q) : put(c, s, p, q, u, v, at - .1, at + .1); let a = a0;
     for (const [m, w, lo, hi] of [...ops].sort((p, q) => p[0] - q[0])) { P(a, m - w / 2, y, y + h); P(m - w / 2, m + w / 2, y, y + lo); P(m - w / 2, m + w / 2, y + hi, y + h); a = m + w / 2; } P(a, a1, y, y + h);
   };
-  const FRAME = 0x6b4a30;
-  // Ventana plana con reja
-  const window2 = (s, along, at, m, w, y0, y1) => along === 'z' ? (grille(at * s, at * s, y0, y1, m - w / 2, m + w / 2), fence(s, at - .05, at + .05, y0, y1, m - w / 2, m + w / 2)) : (grille((m - w / 2) * s, (m + w / 2) * s, y0, y1, at, at), fence(s, m - w / 2, m + w / 2, y0, y1, at - .05, at + .05));
-  // Ventana saliente: una jaula que cuelga de la fachada. Se entra en ella y se ve la calle entera a los dos lados
+  // Ventana saliente: se entra en ella y se ve la calle entera a los dos lados. Solo la del segundo piso lleva reja
   const posts = [], bulbs = [];
   const bay = (s, z, y, c) => {
     const X = CUT - .88, a = z - .92, b = z + .92, H = 2.15, M = .5; // M: antepecho macizo; arriba, solo barrotes
     if (y) put('slab', s, X - .06, CUT, y - .14, y, a - .06, b + .06); put(c, s, X - .06, X, y, y + M, a - .06, b + .06); put(c, s, X, CUT, y, y + M, a - .06, a); put(c, s, X, CUT, y, y + M, b, b + .06);
-    put('slab', s, X - .14, CUT, y + H, y + H + .09, a - .14, b + .14); const x = (X - .03) * s, w = CUT * s;
+    put('slab', s, X - .14, CUT, y + H, y + H + .09, a - .14, b + .14); posts.push(V(4.5 * s, y, z)); if (!y) return; const x = (X - .03) * s, w = CUT * s;
     grille(x, x, y + M, y + H, a - .03, b + .03, .2, .02); grille(x, w, y + M, y + H, a - .03, a - .03, .2, .02); grille(x, w, y + M, y + H, b + .03, b + .03, .2, .02); for (const k of [1, 1.95]) { rod(.03, .03, b - a, x, y + k, z); for (const e of [a - .03, b + .03]) rod(CUT - X, .03, .03, (x + w) / 2, y + k, e); }
-    fence(s, X - .06, X, y + M, y + H, a - .06, b + .06); fence(s, X, CUT, y + M, y + H, a - .06, a); fence(s, X, CUT, y + M, y + H, b, b + .06); posts.push(V(4.5 * s, y, z));
+    fence(s, X - .06, X, y + M, y + H, a - .06, b + .06); fence(s, X, CUT, y + M, y + H, a - .06, a); fence(s, X, CUT, y + M, y + H, b, b + .06);
   };
   const rail = (x0, x1, y, z0, z1) => { grille(x0, x1, y, y + 1.05, z0, z1, .24, .03); const t = .04; solids.push({ x0: Math.min(x0, x1) - t, x1: Math.max(x0, x1) + t, y0: y, y1: y + 1.05, z0: Math.min(z0, z1) - t, z1: Math.max(z0, z1) + t, kind: 'gap' }); };
 
@@ -779,8 +776,8 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     const Z = w => zc + f * w, A = -2, B = A + RUN * (N - 1);
     for (let k = 0; k < n; k++) {
       const y = k * FH, h = FH - TH, c = k ? c1 : c0, front = [], back = [], e = { [-1]: [], 1: [] };
-      if (!k) { front.push([Z(-3.5), 1.3, 0, 2.25], [Z(2.5), 1.84, 0, 2.15]); bay(s, Z(2.5), 0, c); back.push([Z(4.5), 1.3, 0, 2.25], [Z(-4), 1.3, .95, 2.1]); window2(s, 'z', X1, Z(-4), 1.3, .95, 2.1); for (const q of [-1, 1]) { e[q].push([7.5, 1.5, .95, 2.1]); window2(s, 'x', zc + q * LEN, 7.5, 1.5, .95, 2.1); } }
-      else { for (const w of [-3.5, 2.5]) { front.push([Z(w), 1.84, 0, 2.15]); bay(s, Z(w), y, c); } back.push([Z(3.5), 1.5, .95, 2.1]); window2(s, 'z', X1, Z(3.5), 1.5, y + .95, y + 2.1); for (const q of ends) e[q].push([BX, 1.3, 0, 2.25]); }
+      if (!k) { front.push([Z(-3.5), 1.3, 0, 2.25], [Z(2.5), 1.84, 0, 2.15]); bay(s, Z(2.5), 0, c); back.push([Z(4.5), 1.3, 0, 2.25], [Z(-4), 1.3, .95, 2.1]); for (const q of [-1, 1]) { e[q].push([7.5, 1.5, .95, 2.1]); } }
+      else { for (const w of [-3.5, 2.5]) { front.push([Z(w), 1.84, 0, 2.15]); bay(s, Z(w), y, c); } back.push([Z(3.5), 1.5, .95, 2.1]); for (const q of ends) e[q].push([BX, 1.3, 0, 2.25]); }
       wall(c, s, 'z', 5, zc - LEN - .1, zc + LEN + .1, y, h, front); wall(c, s, 'z', X1, zc - LEN - .1, zc + LEN + .1, y, h, back); for (const q of [-1, 1]) wall(c, s, 'x', zc + q * LEN, 5.1, X1 - .1, y, h, e[q]);
       // Losa con el hueco de la escalera
       const t = y + FH, x0 = CUT, x1 = X1 + .1, hx0 = 10.86, hx1 = 11.9; put('slab', s, x0, hx0, t - TH, t, zc - LEN - .1, zc + LEN + .1); put('slab', s, hx1, x1, t - TH, t, zc - LEN - .1, zc + LEN + .1); put('slab', s, hx0, hx1, t - TH, t, Z(-LEN - .1), Z(A)); put('slab', s, hx0, hx1, t - TH, t, Z(B), Z(LEN + .1));
