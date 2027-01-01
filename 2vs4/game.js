@@ -1779,7 +1779,7 @@ function newRound() {
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
   nade.on = nade.m.visible = false; intel[0] = intel[1] = null; newSquad(); turnNight();
-  zoom = 0; vm.swap = 1; input.trigger = false; input.crouch = 0; input.hold = -1; lowBtn();
+  zoom = 0; vm.swap = 1; input.trigger = false; input.crouch = 0; input.hold = -1; lowBtn(); closeArms();
   phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, night.on ? 'De noche. Prepárate' : 'De día. Prepárate'); board(false);
 }
 function endRound(w, why) {
@@ -1965,7 +1965,7 @@ function hurt(v, by, dmg, hs, at, dir) {
   if (v.hp > 0) return;
   blood(at, dir); const gore = WEAPONS[by.weapon].scope; if (gore) burst(v, dir);
   v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = v.prone ? .3 : .001; v.body.g.visible = !gore; v.fall = v.boss ? -1 : pick([-1, 1]);
-  if (v === me) zoom = 0;
+  if (v === me) { zoom = 0; closeArms(); }
   const n = [0, 1].map(t => ents.filter(e => e.team === t && e.alive).length); if (!n[0]) endRound(1); else if (!n[1]) endRound(0);
 }
 
@@ -2241,6 +2241,7 @@ function board(on) {
 // ---------- Controles ----------
 function readKeys() { input.x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); input.z = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0); input.jump = !!keys.Space; }
 // Agacharse: un toque agacha o levanta; mantener pulsado tira pecho tierra, también mientras se dispara
+let closeArms = () => {}; // lista de armas de la pantalla táctil
 const HOLD = .18, lowBtn = () => { const b = document.querySelector('[data-k=crouch]'); b.classList.toggle('on', input.crouch > 0); b.textContent = input.crouch === 2 ? 'Tierra' : 'Agachar'; };
 let wasLow = 0, lowAt = 0;
 function crouch(down, at = performance.now()) { // at: hora real del dedo o la tecla, para que un toque corto cuente como toque aunque el equipo vaya lento
@@ -2289,24 +2290,35 @@ function lock() { if (isTouch) return; try { const p = $('view').requestPointerL
 
 if (isTouch) {
   document.body.classList.add('touch'); $('keys').hidden = true;
-  let stick = null, eye = null, low = null; const T0 = $('touch'), S = $('stick');
+  let stick = null, eye = null, low = null, pickId = null, pickT = 0; const T0 = $('touch'), S = $('stick');
+  // Botón Arma: un toque pasa a la siguiente; mantenido abre la lista. Se elige deslizando el dedo hasta el arma o soltando y tocándola
+  const arms = $('arms'), rows = ORDER.map(id => { const b = document.createElement('button'), n = document.createElement('span'); b.dataset.gun = id; b.textContent = WEAPONS[id].tag || WEAPONS[id].name; b.append(n); arms.append(b); return b; });
+  const shut = () => { arms.hidden = true; clearTimeout(pickT); pickT = 0; }, mark = id => rows.forEach(b => b.classList.toggle('on', b.dataset.gun === id));
+  const under = e => rows.find(b => { const q = b.getBoundingClientRect(); return e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom; })?.dataset.gun;
+  const open = () => {
+    pickT = 0; if (!playing || !me?.alive) { pickId = null; return; } rows.forEach(b => { const a = me.ammo[b.dataset.gun]; b.lastChild.textContent = `${a.mag}/${a.res}`; }); mark(me.weapon); arms.hidden = false;
+    const q = T0.querySelector('[data-k=next]').getBoundingClientRect(); arms.style.left = Math.max(8, q.left - arms.offsetWidth - 10) + 'px'; arms.style.top = Math.max(8, T0.querySelector('[data-k=fire]').getBoundingClientRect().top - arms.offsetHeight - 6) + 'px'; /* siempre por encima de «Fuego» */ navigator.vibrate?.(12);
+  };
+  closeArms = () => { shut(); pickId = null; };
   T0.addEventListener('pointerdown', e => {
-    const k = e.target.dataset?.k; T0.setPointerCapture?.(e.pointerId);
+    const k = e.target.dataset?.k, gun = e.target.closest?.('[data-gun]')?.dataset.gun; T0.setPointerCapture?.(e.pointerId);
+    if (gun) { setWeapon(gun); closeArms(); return; } if (!arms.hidden && pickId === null) { shut(); if (k === 'next') return; } // tocar fuera la cierra
     if (k) {
       if (k === 'fire') { input.fire = input.trigger = true; eye = { id: e.pointerId, x: e.clientX, y: e.clientY, fire: true }; }
       if (k === 'jump') { input.jump = true; setTimeout(() => { input.jump = false; }, 140); }
       if (k === 'crouch') { crouch(true, e.timeStamp); low = e.pointerId; }
       if (k === 'aim') WEAPONS[me.weapon].scope ? aim(true) : aim(!zoom);
-      if (k === 'reload') reload(me); if (k === 'next') cycle(1); return;
+      if (k === 'reload') reload(me); if (k === 'next' && pickId === null) { pickId = e.pointerId; pickT = setTimeout(open, 260); } return;
     }
     if (e.clientX < innerWidth * .45 && !stick) { stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; S.hidden = false; S.style.left = e.clientX + 'px'; S.style.top = e.clientY + 'px'; S.firstElementChild.style.transform = ''; }
     else if (!eye) eye = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
   T0.addEventListener('pointermove', e => {
+    if (pickId === e.pointerId) { if (!arms.hidden) mark(under(e) || me.weapon); return; }
     if (stick?.id === e.pointerId) { let x = e.clientX - stick.x, y = e.clientY - stick.y; const l = Math.max(1, Math.hypot(x, y) / 46); x /= l; y /= l; S.firstElementChild.style.transform = `translate(${x}px,${y}px)`; input.x = x / 46; input.z = y / 46; }
     else if (eye?.id === e.pointerId) { look((e.clientX - eye.x) * 2.6, (e.clientY - eye.y) * 2.6); eye.x = e.clientX; eye.y = e.clientY; }
   });
-  const up = e => { if (low === e.pointerId) { low = null; crouch(false, e.timeStamp); } if (stick?.id === e.pointerId) { stick = null; S.hidden = true; input.x = input.z = 0; } if (eye?.id === e.pointerId) { if (eye.fire) input.fire = false; eye = null; } };
+  const up = e => { if (pickId === e.pointerId) { pickId = null; if (pickT) { shut(); if (e.type === 'pointerup') cycle(1); } else if (!arms.hidden) { const id = under(e); if (id) { setWeapon(id); shut(); } } } if (low === e.pointerId) { low = null; crouch(false, e.timeStamp); } if (stick?.id === e.pointerId) { stick = null; S.hidden = true; input.x = input.z = 0; } if (eye?.id === e.pointerId) { if (eye.fire) input.fire = false; eye = null; } };
   T0.addEventListener('pointerup', up); T0.addEventListener('pointercancel', up);
 }
 
@@ -2460,7 +2472,7 @@ function play(fresh) {
   audioOn(); playing = true; $('menu').hidden = true; $('hud').hidden = $('pause').hidden = false; $('touch').hidden = !isTouch; document.activeElement?.blur();
   if (fresh || !me) newMatch(); lock();
 }
-function pause() {
+function pause() { closeArms();
   playing = false; $('pause').hidden = true; dirty = 2; input.fire = input.trigger = false; input.hold = -1; zoom = held = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa'; $('back').textContent = 'Salir al inicio'; screen('setup');
   $('intro').textContent = `Aliados ${score[0]}, Enemigos ${score[1]}.`;
   if (document.pointerLockElement) document.exitPointerLock();
