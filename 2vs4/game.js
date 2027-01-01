@@ -13,6 +13,7 @@ const WEAPONS = {
   ak: { name: 'AK-47', dmg: 33, head: 3.6, rate: .1, mag: 30, res: 90, reload: 2.4, auto: true, spread: .004, move: .05, kick: .017, speed: 5.4, zoom: [52], hold: [.17, -.17, -.42], sight: .105 },
   sniper: { name: 'Barrett .50', tag: 'Barrett', dmg: 112, head: 3, rate: 1.35, mag: 5, res: 20, reload: 3.1, spread: .075, move: .09, kick: .05, speed: 4.9, zoom: [28, 11], scope: true, hold: [.185, -.215, -.43], sight: .13 },
   pistol: { name: 'Pistola 9 mm', tag: '9 mm', dmg: 27, head: 3.8, rate: .15, mag: 15, res: 45, reload: 1.6, spread: .006, move: .03, kick: .016, speed: 5.8, zoom: [58], hold: [.15, -.16, -.48], sight: .068 },
+  lmg: { name: 'M249', dmg: 30, head: 3.4, rate: .075, mag: 60, res: 180, reload: 5, auto: true, burst: 12, spread: .008, move: .06, kick: .014, speed: 4.6 }, // solo la lleva el jefe de Brasil
 };
 const ORDER = ['ak', 'sniper', 'pistol'];
 const LEVELS = [ // brain: cuánto usan la cabeza (cubrirse, rodear, oír); drop: lo rápido que bajan la mira si te tiras al suelo
@@ -915,7 +916,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   { const o = mesh(merge(flags), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, 0, 0); o.castShadow = true; }
 
   const flatPosts = posts.filter(p => p.y < 7), spot = () => pick(flatPosts).clone();
-  MAPS.brasil = addMap({ name: 'Brasil', street: true, tall: true, bare: true, // enemigos sin camisa
+  MAPS.brasil = addMap({ name: 'Brasil', street: true, tall: true, bare: true, chief: 'ops', // enemigos sin camisa y un jefe operador especial con M249, siempre en una azotea
     roofs: [[-36, FH], [-18, FH * 2], [0, FH]], hides: [[2.5, -31.8], [-2.6, -25.3], [2.9, -12.6], [-2.4, -10.4], [-.2, -37.8]], // dónde se plantan los enemigos
     ao, posts: flatPosts, poles, bulbs, photo, soil: ['#6f6a60', '#15161c'], // tall: se camina en varios pisos
     sun: 62, orbit: [14, 17, 50], shot: [2.6, 7.6, 41, -1.6, 2.2, 8],
@@ -1220,6 +1221,26 @@ function gunModel(id, open = false, low = false) { // open: bípode desplegado, 
     const bolt = new THREE.Group(); bolt.position.set(.03, .05, .06); g.add(bolt); rod(E, .0055, [-.002, 0, 0], [.03, -.004, .004], .0048, bolt); mesh(new THREE.SphereGeometry(.0105, 14, 10), K, .036, -.005, .005, bolt); b(E, .006, .014, .03, 0, 0, 0, 0, bolt); g.userData.bolt = bolt;
     side(M, [[-.122, -.02], [-.022, -.02], [-.018, -.128], [-.112, -.128]], .037, { p: mag, bev: .003 }); for (const z of [-.1, -.076, -.052]) side(K, [[z, -.05], [z + .011, -.05], [z + .0125, -.12], [z + .0015, -.12]], .0395, { p: mag, bev: .0016, seg: 1 }); side(R, [[-.117, -.126], [-.013, -.126], [-.012, -.137], [-.117, -.137]], .042, { p: mag, bev: .003 });
     g.userData.muzzle = V(0, .045, -.98);
+  } else if (id === 'lmg') { // M249 negra con caja de cinta
+    const K = mat(0x1b1c1f, .45, .42), M = mat(0x2c2e33, .55, .4), E = mat(0x5d6067, .7, .34), F = mat(0x131315, 0, .72), D = mat(0x050506, 0, .9), B = mat(0xb98a3a, .8, .32), C = mat(0x8a4a22, .6, .4);
+    side(M, [[-.215, -.018], [.1, -.018], [.112, -.006], [.112, .046], [-.215, .046]], .042, { bev: .003 }); side(K, [[-.19, .044], [.1, .044], [.1, .058], [.05, .07], [-.15, .074], [-.19, .064]], .046, { bev: .005, seg: 3 }); // cajón y tapa de alimentación
+    for (let i = 0; i < 4; i++) side(D, [[-.14 + i * .035, .0735], [-.122 + i * .035, .0735], [-.122 + i * .035, .0755], [-.14 + i * .035, .0755]], .03, { bev: 0 }); for (const s of [-1, 1]) { side(E, [[-.2, .012], [.1, .012], [.1, .016], [-.2, .016]], .0015, { x: s * .0214, bev: 0 }); for (const z of [-.19, -.02, .05, .09]) rod(E, .0035, [s * .019, -.006, z], [s * .0228, -.006, z]); }
+    rod(E, .005, [.022, .03, -.06], [.05, .03, -.06]); side(D, [[-.09, .0], [-.03, .0], [-.03, .022], [-.09, .022]], .002, { x: .0212, bev: 0 }); // palanca y expulsión
+    side(K, [[.0, .07], [.04, .07], [.04, .088], [.012, .09]], .026, { bev: .002 }); // alza
+    // Guardamanos, tubo de gases, cañón con aletas y apagallamas
+    side(F, [[-.41, -.012], [-.39, -.03], [-.24, -.032], [-.212, -.02], [-.212, .03], [-.41, .03]], .052, { bev: .01, seg: 3 }); for (let i = 0; i < 5; i++) side(D, [[-.385 + i * .034, -.012], [-.365 + i * .034, -.012], [-.365 + i * .034, .012], [-.385 + i * .034, .012]], .0535, { bev: 0 });
+    turn(K, [[.001, -.4], [.0115, -.401], [.0115, -.56], [.014, -.561], [.014, -.59], [.001, -.591]], 0, .006); side(M, [[-.59, .0], [-.562, .0], [-.562, .05], [-.59, .05]], .024, { bev: .003 });
+    turn(M, [[.001, -.2], [.0165, -.201], [.0165, -.42], [.0125, -.425], [.0118, -.7], [.0165, -.701], [.0165, -.745], [.0145, -.79], [.008, -.79], [.008, -.77], [.001, -.77]], 0, .042, g, 24); side(K, [[-.42, .058], [-.215, .058], [-.215, .068], [-.42, .066]], .034, { bev: .003 });
+    side(M, [[-.69, .05], [-.665, .05], [-.67, .098], [-.683, .098]], .008, { bev: .002 }); for (const s of [-1, 1]) side(M, [[-.69, .05], [-.665, .05], [-.668, .1], [-.685, .1]], .003, { x: s * .012, bev: .001 });
+    tube(K, .0055, [[.012, .06, -.26], [.03, .105, -.265], [.03, .112, -.3], [.03, .112, -.38]]); rod(F, .0115, [.03, .112, -.285], [.03, .112, -.385]); // asa
+    for (const s of [-1, 1]) { rod(M, .007, [s * .02, -.012, -.55], [s * .03, -.036, -.31]); rod(E, .005, [s * .03, -.036, -.31], [s * .033, -.042, -.25]); } side(M, [[-.565, -.02], [-.535, -.02], [-.535, .004], [-.565, .004]], .046, { bev: .003 }); // bípode plegado
+    // Empuñadura, gatillo y culata
+    side(F, [[.03, -.014], [.078, -.014], [.084, -.04], [.1, -.1], [.096, -.116], [.066, -.118], [.056, -.08], [.044, -.045]], .034, { bev: .01, seg: 3, smooth: true }); tube(K, .0036, [[0, -.016, -.03], [0, -.045, -.026], [0, -.052, .0], [0, -.05, .035], [0, -.04, .048]]); tube(E, .0034, [[0, -.014, .012], [0, -.028, .012], [0, -.04, .004]], g, 8);
+    side(F, [[.11, .046], [.18, .05], [.335, .05], [.34, .04], [.34, -.078], [.325, -.086], [.29, -.074], [.22, -.03], [.11, -.014]], .038, { bev: .009, seg: 4 }); side(D, [[.338, .05], [.35, .048], [.35, -.084], [.338, -.086]], .042, { bev: .003 });
+    // Caja de 60 cartuchos y cinta que entra por la izquierda
+    side(F, [[-.205, -.045], [-.06, -.045], [-.056, -.056], [-.06, -.158], [-.07, -.166], [-.195, -.166], [-.205, -.156]], .082, { p: mag, x: -.018, bev: .008, seg: 3 }); side(K, [[-.19, -.022], [-.075, -.022], [-.07, -.05], [-.195, -.05]], .06, { p: mag, x: -.01, bev: .004 }); for (const z of [-.17, -.132, -.094]) side(D, [[z - .003, -.06], [z + .003, -.06], [z + .003, -.15], [z - .003, -.15]], .085, { p: mag, x: -.018, bev: .001 });
+    for (let i = 0; i < 9; i++) { const t = i / 8, a = t * 1.9, x = -.026 - Math.sin(a) * .036, y = -.036 + t * .088; rod(B, .0052, [x, y, -.172], [x, y, -.128], .0052, mag); rod(C, .0036, [x, y, -.172], [x, y, -.19], .001, mag); rod(D, .006, [x, y, -.15], [x, y, -.143], .006, mag); }
+    g.userData.muzzle = V(0, .042, -.79);
   } else {
     const K = mat(0x2a2c31, .5, .36), F = mat(0x1a1a1d, 0, .62), D = mat(0x050506, 0, .9), E = mat(0x6a6d74, .7, .32), B = mat(0x7c8087, .9, .28), T = mat(0x0c0c0e, 0, .92);
     // Corredera: laterales biselados, estrías, ventana con la recámara a la vista y boca
@@ -1308,10 +1329,10 @@ const inkTex = tex(1024, (g, s) => {
 const inkMats = {}, inkMat = c => inkMats[c] ||= surf({ map: inkTex, color: c }, { d: [2, .1, .22, .08], rough: .58 });
 const uvs = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
 function soldier(team, civil = false, boss = false, chief = false, skull = false, bare = false) { // civil: enemigos vestidos de calle; el jefe va sin casco; bare: los de Brasil, sin camisa
-  const tone = bare ? BARE[bareN++ % BARE.length] : SKIN[team], g = new THREE.Group(), ally = !team, street = !ally && civil && !bare, skin = flat(tone, bare ? { roughness: .58 } : {}), plaid = [];
+  const ops = chief === 'ops', tone = bare ? BARE[bareN++ % BARE.length] : SKIN[team], g = new THREE.Group(), ally = !team, street = !ally && civil && !bare, skin = flat(tone, bare ? { roughness: .58 } : {}), plaid = [];
   const zone = (q, y0, h) => { const u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, y0 + u.getY(i) * h); return q; }, sleeve = (q, x0, y0) => { const u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, x0 + u.getY(i) * .2, y0 + u.getX(i) * .25); return q; }; // a su franja de la textura de tatuajes
   const check = (geo, x, y, z, p) => { let q = plaid.find(o => o.parent === p); if (!q) { q = new THREE.Group(); p.add(q); plaid.push(q); } return mesh(geo, M.white, x, y, z, q); };
-  const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : street ? 0x2a4670 : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
+  const cloth = flat(ally ? HOODIE : ops ? 0x5c1213 : 0x656b45), pants = flat(ally ? 0x25252b : street ? 0x2a4670 : ops ? 0x4a1011 : 0x585d3d), gear = flat(ops ? 0x17181b : 0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
   const box = (m, w, h, d, x, y, z, p) => mesh(boxG(w, h, d), m, x, y, z, p);
   const tube = (m, a, b, h, y, p, sz = .75) => { const q = mesh(new THREE.CylinderGeometry(a, b, h, 14), m, 0, y, 0, p); q.scale.z = sz; return q; };
   // Cuerpo de revolución con pliegues de tela. pts: [radio, altura] de abajo arriba
@@ -1334,12 +1355,12 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
     ball(skin, .017, 0, .018, -.158, head, .8, 1.9, .9); ball(skin, .019, 0, -.012, -.17, head, 1, .85, 1); for (const s of [-1, 1]) { ball(skin, .012, s * .015, -.016, -.16, head); ball(skin, .032, s * .147, .005, .005, head, .4, 1, .7); if (!bare) ball(skin, .04, s * .068, -.02, -.118, head, 1, .8, .7); }
     ball(lip, .024, 0, -.063, -.139, head, 1.15, .28, .6); ball(lip, .022, 0, -.076, -.136, head, 1.05, .34, .6);
   };
-  const helmet = flags => { // casco táctico negro: concha con orejeras, rieles, montura frontal, correas y bandera de México a cada lado
-    const shell = flat(0x222226), rail = flat(0x121214), felt = flat(0x34343a), HY = .055;
+  const helmet = (flags, tint = 0x222226) => { // casco táctico negro: concha con orejeras, rieles, montura frontal, correas y bandera de México a cada lado
+    const shell = flat(tint), rail = flat(0x121214), felt = flat(0x34343a), HY = .055;
     const dome = mesh(new THREE.SphereGeometry(.188, 20, 10, 0, 6.3, 0, 1.6), shell, 0, HY, .008, head); dome.scale.set(.98, 1, 1.06);
     const rim = mesh(new THREE.CylinderGeometry(.187, .194, .03, 20), shell, 0, HY - .005, .008, head); rim.scale.z = 1.06;
     const brim = box(shell, .22, .014, .05, 0, HY + .002, -.19, head); brim.rotation.x = -.22;
-    const nape = mesh(new THREE.CylinderGeometry(.186, .176, .085, 14, 1, true, -1.25, 2.5), new THREE.MeshStandardMaterial({ color: 0x222226, side: THREE.DoubleSide }), 0, HY - .05, .012, head); nape.scale.z = 1.05;
+    const nape = mesh(new THREE.CylinderGeometry(.186, .176, .085, 14, 1, true, -1.25, 2.5), new THREE.MeshStandardMaterial({ color: tint, side: THREE.DoubleSide }), 0, HY - .05, .012, head); nape.scale.z = 1.05;
     box(rail, .062, .075, .03, 0, HY + .075, -.182, head).rotation.x = .42; box(felt, .034, .045, .034, 0, HY + .075, -.186, head).rotation.x = .42; // montura
     for (const s of [-1, 1]) {
       const ear = box(shell, .022, .085, .13, s * .172, HY - .045, .035, head); ear.rotation.z = s * .06; box(felt, .006, .035, .07, s * .186, HY - .04, .035, head);
@@ -1382,6 +1403,24 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
     const cowl = mesh(new THREE.TorusGeometry(.15, .065, 8, 18), M.white, 0, .57, -.01, scarfB); cowl.rotation.x = 1.5;
     const drape = mesh(new THREE.ConeGeometry(.2, .3, 4, 1), M.white, 0, .41, -.12, scarfB); drape.rotation.set(Math.PI, 0, 0); drape.scale.z = .5;
     }
+  } else if (ops) {
+    // Jefe de Brasil: operador especial de rojo, con portaplacas, casco y visor negros
+    const blk = flat(0x121214), web = flat(0x2a2b30), edge = flat(0x3a3b42), red = flat(0x8e1a19), lens = flat(0xff2a1c, { emissive: 0x8a0f08, roughness: .15 }), olive = flat(0x3a3d34);
+    const at = (a, y, rad = 1) => [Math.sin(a) * .292 * rad, y, -Math.cos(a) * .215 * rad], on = (m, w, h, d, a, y, rad) => { const q = box(m, w, h, d, ...at(a, y, rad), up); q.rotation.y = -a; return q; };
+    tube(gear, .25, .276, .37, .27, up); for (const y of [.14, .19, .24, .29, .34]) tube(web, .279 - y * .055, .28 - y * .055, .012, y, up); // chaleco con cintas
+    box(gear, .3, .33, .06, 0, .31, -.185, up); box(web, .2, .06, .02, 0, .43, -.218, up); box(red, .11, .042, .01, 0, .43, -.231, up); // placa y parche
+    for (const x of [-.096, 0, .096]) { box(blk, .084, .15, .055, x, .2, -.235, up); box(web, .088, .04, .06, x, .262, -.236, up); box(red, .03, .012, .006, x, .262, -.268, up); } // portacargadores
+    for (const s of [-1, 1]) { on(blk, .1, .17, .07, s * 1.35, .19, 1.06); on(web, .104, .045, .074, s * 1.35, .262, 1.07); { const c = new THREE.CatmullRomCurve3([V(s * .11, .44, -.19), V(s * .135, .525, -.13), V(s * .145, .572, 0), V(s * .135, .525, .13), V(s * .11, .44, .2)]), q = mesh(new THREE.TubeGeometry(c, 14, .034, 7), gear, 0, 0, 0, up); q.scale.set(1, 1, 1.02); } const g1 = ball(olive, .036, s * .205, .36, -.165, up, 1, 1.35, 1); box(edge, .018, .03, .018, g1.position.x, .415, -.165, up); } // costados, tirantes y granadas
+    { const q = box(blk, .055, .12, .045, .13, .46, -.17, up); q.rotation.x = -.12; const w = mesh(new THREE.CylinderGeometry(.004, .006, .3, 6), blk, .145, .66, -.14, up); w.rotation.z = -.12; tube(web, .285, .285, .05, .01, up); box(edge, .07, .045, .02, 0, .01, -.215, up); } // radio, antena y cinturón
+    for (const s of [-1, 1]) { on(blk, .09, .1, .06, s * .75, .0, 1.04); on(blk, .09, .1, .06, s * 2.2, .0, 1.04); } box(gear, .3, .36, .13, 0, .33, .235, up); box(blk, .24, .15, .06, 0, .25, .32, up); box(web, .31, .025, .135, 0, .42, .237, up); box(red, .12, .045, .01, 0, .42, .306, up); // bolsas y mochila
+    // Cabeza: pasamontañas, máscara, visor rojo, orejeras y visión nocturna levantada
+    mesh(new THREE.SphereGeometry(.152, 18, 14), blk, 0, -.02, -.01, head).scale.y = 1.1; tube(blk, .1, .155, .17, -.2, head, .95); helmet(false, 0x541213);
+    const jaw = mesh(new THREE.SphereGeometry(.125, 16, 10), web, 0, -.07, -.05, head); jaw.scale.set(.95, .62, 1); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) box(blk, .03, .006, .012, s * .045, -.055 - k * .016, -.166, head).rotation.y = s * -.35;
+    const gog = mesh(new THREE.CylinderGeometry(.166, .162, .082, 22, 1, false, Math.PI - 1.12, 2.24), blk, 0, .025, -.006, head), vis = mesh(new THREE.CylinderGeometry(.17, .167, .054, 22, 1, false, Math.PI - .98, 1.96), lens, 0, .026, -.007, head); gog.scale.z = vis.scale.z = 1.03; box(blk, .012, .055, .014, 0, .024, -.178, head);
+    box(blk, .05, .05, .05, 0, .18, -.19, head); box(blk, .036, .09, .03, 0, .215, -.2, head).rotation.x = .3; box(blk, .13, .03, .04, 0, .255, -.2, head);
+    for (const x of [-.042, .042]) { const t = new THREE.Group(); t.position.set(x, .262, -.215); t.rotation.set(.3, x * -2, 0); head.add(t); for (const [m, a, b, l, z] of [[blk, .034, .034, .11, 0], [edge, .037, .037, .014, -.02], [blk, .036, .042, .035, -.067], [lens, .031, .031, .006, -.086]]) { const q = mesh(new THREE.CylinderGeometry(a, b, l, 14), m, 0, 0, z, t); q.rotation.x = Math.PI / 2; } }
+    for (const s of [-1, 1]) { for (const [m, a, l, x] of [[blk, .052, .04, .178], [edge, .032, .05, .182]]) { const q = mesh(new THREE.CylinderGeometry(a, a, l, 14), m, s * x, -.025, .01, head); q.rotation.z = Math.PI / 2; } }
+    const mic = new THREE.CatmullRomCurve3([V(-.185, -.05, 0), V(-.175, -.1, -.09), V(-.11, -.11, -.16), V(-.05, -.105, -.185)]); mesh(new THREE.TubeGeometry(mic, 10, .006, 6), blk, 0, 0, 0, head); ball(blk, .02, -.045, -.105, -.186, head, 1.4);
   } else if (bare) {
     // Sin camisa: torso con tatuajes, short blanco y cadena fina de oro
     check(zone(lathe([[.205, -.03], [.212, .03], [.203, .12], [.214, .24], [.246, .36], [.252, .44], [.2, .535], [.086, .61]], .68, .003), .5, .5), 0, 0, 0, up);
@@ -1447,7 +1486,8 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
       return;
     }
     mesh(seg(A, E, .076, .064, .05), cloth, 0, 0, 0, arms); mesh(seg(E, B.clone().lerp(E, .14), .064, .046, .05), cloth, 0, 0, 0, arms);
-    if (!ally) { const up1 = V(0, 1, 0), d = E.clone().sub(A).normalize(); [blue, white, blue].forEach((c, i) => { const q = mesh(new THREE.CylinderGeometry(.077, .077, .035, 14), c, 0, 0, 0, arms); q.position.copy(A).lerp(E, .42 + i * .035 / A.distanceTo(E)); q.quaternion.setFromUnitVectors(up1, d); }); }
+    if (ops) { const q = ball(gear, .07, E.x, E.y, E.z, arms, 1.05, 1.05, 1.05); q.position.addScaledVector(V(Math.sign(x), -.2, .5), .012); const p = ball(gear, .088, x * 1.02, -.05, 0, arms, 1, .9, 1.05); p.castShadow = true; } // codera y hombrera
+    else if (!ally) { const up1 = V(0, 1, 0), d = E.clone().sub(A).normalize(); [blue, white, blue].forEach((c, i) => { const q = mesh(new THREE.CylinderGeometry(.077, .077, .035, 14), c, 0, 0, 0, arms); q.position.copy(A).lerp(E, .42 + i * .035 / A.distanceTo(E)); q.quaternion.setFromUnitVectors(up1, d); }); }
     hand(ally ? skin : M.dark);
   };
   limb(.24, .1, -.08, -.32); limb(-.24, .03, -.04, -.58);
@@ -1459,7 +1499,7 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
       const thread = flat(0xa9b9cc), bare = flat(0x6f87a8), blk = flat(0x131316), sole = flat(0x2c2c33);
       for (let i = 0; i < 5; i++) { const w = .1 - (i % 2) * .025, y = -.16 - i * .085 - (s > 0 ? .03 : 0), F = y > -.24 ? -.092 : y > -.34 ? -.081 : -.073; box(bare, w * .8, .026, .02, s * .008, y, F, l); box(thread, w * .7, .005, .023, s * .008, y + .006, F, l); box(thread, w * .55, .004, .023, s * .008, y - .007, F, l); }
       box(sole, .116, .028, .25, 0, -.823, -.05, l); box(flat(0x4a4a55), .142, .045, .1, 0, -.8, .055, l); box(sole, .05, .012, .1, 0, -.702, -.09, l);
-    } else { mesh(new THREE.CylinderGeometry(.084, .08, .17, 14), M.dark, 0, -.66, 0, l); box(M.dark, .118, .03, .25, 0, -.825, -.055, l); box(gear, .13, .1, .04, 0, -.4, -.09, l); } // botas y rodillera
+    } else { mesh(new THREE.CylinderGeometry(.084, .08, .17, 14), M.dark, 0, -.66, 0, l); box(M.dark, .118, .03, .25, 0, -.825, -.055, l); box(gear, .13, .1, .04, 0, -.4, -.09, l); if (ops) { ball(gear, .07, 0, -.4, -.075, l, 1, 1.05, .6); for (const y of [-.15, -.24]) mesh(new THREE.CylinderGeometry(.118 + (y + .15) * .12, .116 + (y + .15) * .12, .022, 16), gear, 0, y, 0, l); box(flat(0x1e1f23), .05, .16, .13, s * .118, -.2, 0, l); } } // botas y rodillera; el operador, pistolera y correas
     return l;
   });
   head.scale.setScalar(.89);
@@ -1531,12 +1571,13 @@ function sound(k, e, vol = 1) {
   let dest = out;
   if (e && e !== me) {
     const dx = e.pos.x - camera.position.x, dz = e.pos.z - camera.position.z, d = Math.hypot(dx, dz), g = AC.createGain(), p = AC.createStereoPanner();
-    g.gain.value = vol * (/ak|sniper|pistol|blast/.test(k) ? 1 / (1 + d * .09) : Math.max(0, 1 - d / 20) * 1.3); if (g.gain.value < .01) return;
+    g.gain.value = vol * (/ak|sniper|pistol|lmg|blast/.test(k) ? 1 / (1 + d * .09) : Math.max(0, 1 - d / 20) * 1.3); if (g.gain.value < .01) return;
     p.pan.value = clamp((dx * Math.cos(camera.rotation.y) - dz * Math.sin(camera.rotation.y)) / (d + 1), -.9, .9); g.connect(p); p.connect(out); dest = g;
   }
   switch (k) {
     case 'ak': hiss(dest, 'lowpass', 5200, .17, .75, 0, 500); tone(dest, 'triangle', 190, 48, .12, .7); break;
     case 'sniper': hiss(dest, 'lowpass', 7000, .6, 1, 0, 180); tone(dest, 'triangle', 150, 30, .3, 1); tone(dest, 'sine', 70, 24, .5, .8); hiss(dest, 'bandpass', 2300, .05, .22, .12); break;
+    case 'lmg': hiss(dest, 'lowpass', 4300, .15, .85, 0, 420); tone(dest, 'triangle', 165, 42, .11, .8); hiss(dest, 'bandpass', 3100, .03, .16, .02); break;
     case 'blast': hiss(dest, 'lowpass', 3200, 1.1, 1.3, 0, 90); tone(dest, 'sine', 95, 22, .8, 1.2); hiss(dest, 'bandpass', 900, .4, .4, .1); break;
     case 'beep': tone(dest, 'square', 1700, 1700, .05, .16); break;
     case 'pistol': hiss(dest, 'lowpass', 6500, .11, .55, 0, 900); tone(dest, 'triangle', 280, 80, .08, .5); break;
@@ -1646,14 +1687,14 @@ const keys = {};
 const NAMES = [['Picoporte'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
 const ROLES = [{ gun: 'sniper', text: 'Usa el Barrett .50. Si se queda sin balas, saca la pistola.' }, { gun: 'ak', text: 'Usa la AK-47. Si se queda sin balas, saca la pistola.' }];
 function newEnt(team, name, bot, boss = false, chief = false) {
-  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, chief, nades: 0, toss: 0, body: soldier(team, cur.street, boss, chief, bot && !team, !!team && !!cur.bare), ai: {} };
+  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, chief, nades: 0, toss: 0, body: soldier(team, cur.street && !chief, boss, chief, bot && !team, !!team && !!cur.bare && !chief), ai: {} };
 }
 function newMatch() {
   if (ents.length) for (const e of ents) e.kills = e.deaths = 0; // se reutilizan los personajes
   else {
     ents = [me = newEnt(0, 'J1', false)];
     for (let i = 1; i < SIZES[0]; i++) ents.push(newEnt(0, NAMES[0][i - 1], true));
-    for (let i = 0; i < SIZES[1]; i++) { const last = i === SIZES[1] - 1, boss = last && !!cur.boss, chief = last && !!cur.chief; ents.push(newEnt(1, boss || chief ? 'Jefe' : NAMES[1][i], true, boss, chief)); }
+    for (let i = 0; i < SIZES[1]; i++) { const last = i === SIZES[1] - 1, boss = last && !!cur.boss, chief = last && (cur.chief || false); ents.push(newEnt(1, boss || chief ? 'Jefe' : NAMES[1][i], true, boss, chief)); }
   }
   score = [0, 0]; swapped = false; night.next = false; warm(); if (cur.tall) coverSpots(); newRound(); // toda partida empieza de día
 }
@@ -1679,12 +1720,12 @@ function newSquad() {
   for (const e of foes) if (!e.chief) { e.weapon = guns.pop() || 'ak'; giveGun(e); }
   squad = { plan, groups: parts.map(([size, col, guard]) => ({ col, guard, who: foes.slice(k, k += size), step: 0, goal: null, first: 0, hold: 0 })) };
   if (cur.roofs) { // Brasil: las casas y los escondites cambian cada ronda
-    const first = foes.findIndex(e => e.weapon === 'sniper'); if (first > 0) foes.unshift(...foes.splice(first, 1)); // el Barrett, arriba
+    const first = foes.findIndex(e => e.weapon === 'sniper'); if (first > 0) foes.unshift(...foes.splice(first, 1)); foes.unshift(...foes.splice(foes.findIndex(e => e.chief), 1)); // el jefe y, si toca, el Barrett: arriba
     const hide = shuffle(cur.hides), a = hide[0], b = hide.find(q => flatD(V(q[0], 0, q[1]), V(a[0], 0, a[1])) > 6), sides = shuffle([-1, 1]); squad = { plan: 'defensa', groups: [] };
     foes.forEach((e, i) => {
       const g = { col: 0, who: [e], step: 0, goal: null, first: 0, hold: 0, goals: [] }; let at; squad.groups.push(g); e.ai.group = g; e.ai.slot = 0;
       if (i < 2) { const [z, y] = pick(cur.roofs); e.ai.roof = { s: sides[i], z, y, t: 0 }; at = V(sides[i] * 6.5, y, z + pick([-2.5, .5, 3.5])); g.goal = at.clone(); }
-      else { const q = i === 2 ? a : b; at = V(q[0], 0, q[1]); e.ai.low = true; g.goal = at.clone(); g.hold = rnd(7, 16); g.goals = [[V(cur.mid(pick(C)), 0, 0), rnd(0, 3)], [cur.push(-1), 0]]; }
+      else { const q = i === 2 ? a : b; at = V(q[0], 0, q[1]); e.ai.hide = true; g.goal = at.clone(); g.hold = rnd(7, 16); g.goals = [[V(cur.mid(pick(C)), 0, 0), rnd(0, 3)], [cur.push(-1), 0]]; }
       const n = nearNode(at); e.pos.copy(n); g.goal.copy(n);
     }); return;
   }
@@ -1715,12 +1756,13 @@ function newRound() {
     const side = (e.team === 0) !== swapped ? 1 : -1, i = count[e.team]++;
     e.pos.set((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 3 * side, 0, side * (HZ - 2.5)); e.vel.set(0, 0, 0);
     Object.assign(e, { yaw: side > 0 ? 0 : Math.PI, pitch: 0, hp: 100, alive: true, duck: false, prone: false, h: STAND, eye: 1.6, reload: 0, next: 0, punch: 0, punchY: 0, shots: 0, deadT: 0 });
-    for (const k of ORDER) e.ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].res };
+    for (const k in WEAPONS) e.ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].res };
     e.main = e.bot && !e.team ? ROLES[cfg.role].gun : null; // el compañero respeta su especialidad
     e.weapon = e.main || (e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon);
     e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0, know: null, cov: null, covT: 0, dest: null, via: [], hop: null, hops: 0, hitT: -9, nerve: rnd(2, 4) };
     if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'sniper'; e.ammo.sniper.mag = magOf(e); } // doble vida y siempre con Barrett
     if (e.chief) { e.hp = 200; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: doble vida y una granada
+    if (e.chief === 'ops') { e.weapon = 'lmg'; e.nades = 0; } // el de Brasil: doble vida y M249
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
   nade.on = nade.m.visible = false; intel[0] = intel[1] = null; newSquad(); turnNight();
@@ -1984,7 +2026,7 @@ function hunt(e) { // perdió al rival: unos van directos y otros lo rodean por 
 function advance(e) { // de cobertura en cobertura hacia el destino, con una pausa para mirar en cada una
   const a = e.ai, s = (e.team === 0) !== swapped ? 1 : -1, hurry = phaseT < 65 ? .2 : 1;
   if (!a.dest) { a.dest = a.via.shift() || (a.group ? squadGoal(e) : buddyGoal(e)); a.hops = 0; a.hop = null; a.path = []; }
-  if (!a.dest) return { m: null, duck: !!a.low && a.group.step === 0 && Math.sin(now * .8 + e.pos.x) > -.3, ty: (s > 0 ? 0 : Math.PI) + Math.sin(now * .9 + (a.slot || 0) * 2) * .8 }; // vigila mientras espera
+  if (!a.dest) return { m: null, duck: !!a.hide && a.group?.step === 0 && Math.sin(now * .8 + e.pos.x) > -.3, ty: (s > 0 ? 0 : Math.PI) + Math.sin(now * .9 + (a.slot || 0) * 2) * .8 }; // vigila mientras espera
   const dx = a.dest.x - e.pos.x, dz = a.dest.z - e.pos.z, L = Math.hypot(dx, dz) || 1, l = cur.tall && Math.abs(a.dest.y - e.pos.y) > 1.5 ? Math.max(L, 10) : L, ahead = V(clamp(a.dest.x + dx / L * 18, 1 - HX, HX - 1), 1.6, clamp(a.dest.z + dz / L * 18, 1 - HZ, HZ - 1));
   if (!a.path.length && a.hop) {
     a.wait ||= now + rnd(.25, .85) * hurry; const mate = a.group?.who.some(q => q !== e && q.alive && q.ai.path.length && flatD(q.pos, e.pos) < 15); // relevos: uno corre y el otro cubre
@@ -2026,7 +2068,7 @@ function bot(e, dt) {
   if (!foe) { e.shots = 0; if (e.ammo[e.weapon].mag < magOf(e) * .45) reload(e); }
   if (e.boss) { if (!foe) ty = a.last && (a.alert > now || now - (a.seen || -9) < 3) ? Math.atan2(e.pos.x - a.last.x, e.pos.z - a.last.z) : Math.PI + Math.sin(now * .5) * .9; } // vigila la carretera
   else {
-    if (a.roof && phaseT < 40) a.roof = null; // al final de la ronda bajan a buscarte
+    if (a.roof && phaseT < 40 && !e.chief) a.roof = null; // al final de la ronda bajan a buscarte; el jefe se queda arriba
     const k = a.know, press = cur.tall && !a.roof && !w.scope && k && flatD(k.pos, e.pos) > 38 && now - a.hitT > 1.2; // en la favela, sin mira y de lejos no se quedan tirando: avanzan por casas y azoteas
     if (!press && k && (foe || now - (a.roof && !a.cov ? a.seen ?? -9 : k.t) < (a.cov ? a.nerve : 1.2))) {
       if (a.dest) { a.dest = a.hop = null; a.via = []; a.path = []; }
@@ -2049,7 +2091,7 @@ function bot(e, dt) {
     const k = Math.exp(-dt * 1.6); a.ex = a.ex * k + rnd(-1, 1) * L.err * dt * 9; a.ey = a.ey * k + rnd(-1, 1) * L.err * dt * 5;
     const calm = e.boss ? Math.min(1, 22 / dist) : 1; // el jefe usa la mira: a lo lejos falla por metros, no por grados
     ty = Math.atan2(-d.x, -d.z) + a.ex * calm; tp = Math.asin(d.y / dist) + a.ey * calm - e.punch * .6;
-    if (now > a.react && Math.abs(angle(ty - e.yaw)) < .09 && now > a.burst) { if (tryFire(e) && (w.auto ? e.shots % (dist > 16 ? 4 : 9) === 0 : true)) a.burst = now + (w.auto ? rnd(.25, .5) : w.scope ? rnd(.1, .5) : rnd(.1, .25)); }
+    if (now > a.react && Math.abs(angle(ty - e.yaw)) < .09 && now > a.burst) { if (tryFire(e) && (w.auto ? e.shots % (w.burst || (dist > 16 ? 4 : 9)) === 0 : true)) a.burst = now + (w.auto ? rnd(.25, .5) : w.scope ? rnd(.1, .5) : rnd(.1, .25)); }
   }
   const m = L.turn * dt; e.yaw += clamp(angle(ty - e.yaw), -m, m); e.pitch += clamp(tp - e.pitch, -m, m);
   if (e.boss) return; // no sale del camión
