@@ -871,9 +871,10 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   const pipes = (x, z) => { for (const [a, y] of [[-.56, .55], [.56, .55], [0, 1.5]]) { const g = new THREE.LatheGeometry([[.42, -1.1], [.55, -1.1], [.55, 1.1], [.42, 1.1], [.42, -1.1]].map(q => new THREE.Vector2(...q)), 20); mesh(g, C(0xa39d92), x + a, y, z, props).rotation.x = Math.PI / 2; } solid(x, 0, z, 2.2, 1.1, 2.2, 'stone'); solid(x, 1.1, z, 1.1, .92, 2.2, 'stone'); };
   const drums = (x, z) => { for (const [a, b, c] of [[-.32, 0, 0x2b62b8], [.32, .1, 0x1f7a44], [0, -.52, 0xb33a2a]]) { cyl(c, .29, .29, .9, x + a, .45, z + b, props, 14); for (const y of [.3, .6, .88]) cyl(c, .305, .305, .03, x + a, y, z + b, props, 14); } solid(x, 0, z - .2, 1.25, .92, 1.15, 'metal'); };
   for (const s of [-1, 1]) {
-    armored(s * .6, s * 45.5, s < 0); skip(-s * 2.5, s * 29.5); bricks(s * 2.6, s * 24, 1.6, 1.1, 1.3); bricks(-s * 2.9, s * 11, 1.3, 1.5, 1.45); pipes(s * 2.4, s * 8.5); bricks(s * .2, s * 36.5, 2, 1, 1.25); drums(-s * .3, s * 16.5); drums(s * 3.2, s * 33.5);
+    skip(-s * 2.5, s * 29.5); bricks(s * 2.6, s * 24, 1.6, 1.1, 1.3); bricks(-s * 2.9, s * 11, 1.3, 1.5, 1.45); pipes(s * 2.4, s * 8.5); bricks(s * .2, s * 36.5, 2, 1, 1.25); drums(-s * .3, s * 16.5); drums(s * 3.2, s * 33.5);
     for (const q of [-1, 1]) { bricks(q * 13.2, s * (q * s > 0 ? 9.5 : 27.5), 1.5, 1, 1.35); bricks(q * 14.9, s * (q * s > 0 ? 36.5 : 18.5), 1.5, 1, 1.35); drums(q * 14.7, s * (q * s > 0 ? 22 : 3.5)); drums(q * 9.2, s * 45.4); bricks(q * 7, s * (q * s > 0 ? 27 : 9), 1.4, 1, 1.3); }
   }
+  armored(.6, 45.5, false); // solo en la salida de los Aliados
   drums(3.3, .2); drums(-3.3, -.2);
 
   // --- Reja perimetral: zócalo de concreto, postes y barrotes con punta. Encima, un tope invisible
@@ -914,7 +915,9 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   { const o = mesh(merge(flags), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, 0, 0); o.castShadow = true; }
 
   const flatPosts = posts.filter(p => p.y < 7), spot = () => pick(flatPosts).clone();
-  MAPS.brasil = addMap({ name: 'Brasil', street: true, tall: true, ao, posts: flatPosts, poles, bulbs, photo, soil: ['#6f6a60', '#15161c'], // tall: se camina en varios pisos
+  MAPS.brasil = addMap({ name: 'Brasil', street: true, tall: true, bare: true, // enemigos sin camisa
+    roofs: [[-36, FH], [-18, FH * 2], [0, FH]], hides: [[2.5, -31.8], [-2.6, -25.3], [2.9, -12.6], [-2.4, -10.4], [-.2, -37.8]], // dónde se plantan los enemigos
+    ao, posts: flatPosts, poles, bulbs, photo, soil: ['#6f6a60', '#15161c'], // tall: se camina en varios pisos
     sun: 62, orbit: [14, 17, 50], shot: [2.6, 7.6, 41, -1.6, 2.2, 8],
     ground: () => 'stone', lanes: [-14, -2.4, 2.4, 14], cols: [-14, -2.4, 2.4, 14], mid: x => x, push: s => V(rnd(-12, 12), 0, -s * 51), roam: () => Math.random() < .5 ? spot() : V(pick([-14, -2.4, 0, 2.4, 14]), 0, rnd(-51, 51)) });
 }
@@ -1283,9 +1286,30 @@ const plaidMat = surf({ map: tex(256, (g, s) => {
     for (const [x, w, c] of [[18, 40, 'rgba(38,34,30,.62)'], [62, 26, 'rgba(246,238,220,.75)'], [92, 40, 'rgba(38,34,30,.62)'], [186, 13, 'rgba(196,38,34,.8)'], [226, 7, 'rgba(246,238,220,.6)']]) { g.fillStyle = c; g.fillRect(x, 0, w, s); } g.restore(); }
   g.fillStyle = 'rgba(0,0,0,.06)'; for (let i = 0; i < s; i += 4) g.fillRect(0, i, s, 1.5);
 }) }, { d: [2.6, .35, .4, .5], rough: .95 });
+// Enemigos de Brasil: torso desnudo con músculo sombreado y tatuajes. Mitad de arriba: torso (el frente al centro); abajo, una franja por brazo
+const BARE = [0x7a4f36, 0x553526, 0x6a4430, 0x8a5c40]; let bareN = 0;
+const inkTex = tex(1024, (g, s) => {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); const INK = 'rgba(16,20,30,.86)', T = (x, y, k, a, f) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); g.fillStyle = g.strokeStyle = INK; g.lineWidth = 3.4; g.lineCap = g.lineJoin = 'round'; f(); g.restore(); };
+  const soft = (x, y, a, b, o) => { g.save(); g.translate(x, y); g.scale(a, b); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(40,12,4,${o})`); q.addColorStop(1, 'rgba(40,12,4,0)'); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
+  // Torso de 1024x512: y = 0 cuello, 512 cintura
+  for (const m of [-1, 1]) { soft(512 + m * 78, 236, 82, 20, .6); soft(512 + m * 150, 190, 26, 70, .35); soft(512 + m * 90, 400, 22, 110, .35); for (let k = 0; k < 3; k++) soft(512 + m * 34, 300 + k * 46, 42, 9, .42); soft(512 + m * 92, 205, 9, 8, .75); soft(m < 0 ? 60 : 964, 210, 60, 60, .22); }
+  soft(512, 300, 9, 190, .5); soft(512, 428, 9, 10, .8); soft(4, 300, 12, 200, .45); soft(1020, 300, 12, 200, .45);
+  const star = k => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * .6283, q = i % 2 ? 9 : 22; g[i ? 'lineTo' : 'moveTo'](Math.sin(a) * q * k, -Math.cos(a) * q * k); } g.closePath(); }, rosa = R => { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? R * .55 : R; g.beginPath(); g.moveTo(Math.sin(a) * q, -Math.cos(a) * q); g.lineTo(Math.sin(a + .39) * R * .2, -Math.cos(a + .39) * R * .2); g.lineTo(0, 0); g.lineTo(Math.sin(a - .39) * R * .2, -Math.cos(a - .39) * R * .2); g.closePath(); i % 2 ? g.stroke() : g.fill(); } };
+  const flower = () => { for (let k = 3; k; k--) for (let i = 0; i < 6; i++) { const a = i * 1.047 + k * .5; g.beginPath(); g.ellipse(Math.cos(a) * k * 7, Math.sin(a) * k * 7, 11, 7, a, 0, 7); g.fillStyle = k % 2 ? 'rgba(16,20,30,.5)' : 'rgba(255,255,255,.2)'; g.fill(); g.stroke(); } };
+  const wing = m => { for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(m * 8, i * 7); g.quadraticCurveTo(m * (60 + i * 5), -46 + i * 13, m * (132 - i * 11), -26 + i * 21); g.quadraticCurveTo(m * (66 - i * 3), -18 + i * 17, m * 8, i * 7 + 6); g.globalAlpha = i % 2 ? .6 : 1; g.fill(); } g.globalAlpha = 1; };
+  const script = (t, k) => { g.font = `italic 700 ${k}px Georgia, "Times New Roman", serif`; g.textAlign = 'center'; g.fillText(t, 0, 0); g.beginPath(); g.moveTo(-k * 1.3, k * .3); g.quadraticCurveTo(0, k * .62, k * 1.3, k * .22); g.stroke(); };
+  T(424, 178, 1.15, -.1, flower); T(600, 158, 1, .05, () => script('Fé', 58)); T(512, 352, .95, 0, () => script('Liberdade', 38)); T(668, 300, 1, .1, () => { for (let i = 0; i < 4; i++) { g.save(); g.translate(0, i * 44); star(1 - i * .14); g.fill(); g.restore(); } }); T(345, 330, 1, 0, () => { for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(-24 + i * 3, i * 24 - 50); g.quadraticCurveTo(30, i * 24 - 42, 6, i * 24 - 18); g.quadraticCurveTo(0, i * 24 - 34, -24 + i * 3, i * 24 - 50); g.fill(); } });
+  for (const x of [0, 1024]) { T(x, 190, 1.15, 0, () => { wing(-1); wing(1); }); T(x, 150, 1, 0, () => rosa(56)); T(x, 420, 1, 0, () => script('Brasil', 46)); }
+  // Brazos: franjas de 1024x256. Izquierdo, manga completa; derecho, pocas piezas
+  for (let i = 0; i < 5; i++) { T(120 + i * 205, 575, 1.25, i, flower); T(20 + i * 205, 700, 1.1, 0, () => rosa(44)); T(122 + i * 205, 712, 1, .3, () => { star(1.1); g.fill(); }); }
+  g.fillStyle = INK; for (const y of [528, 640, 752]) { g.fillRect(0, y, s, 9); for (let x = 0; x < s; x += 32) { g.beginPath(); g.moveTo(x, y + 9); g.lineTo(x + 16, y + 26); g.lineTo(x + 32, y + 9); g.fill(); } }
+  for (const x of [260, 780]) { T(x, 860, 1.3, 0, () => rosa(50)); T(x, 965, 1, 0, () => script('Mãe', 50)); } g.fillStyle = INK; g.fillRect(0, 782, s, 10); g.fillRect(0, 799, s, 5);
+});
+const inkMats = {}, inkMat = c => inkMats[c] ||= surf({ map: inkTex, color: c }, { d: [2, .1, .22, .08], rough: .58 });
 const uvs = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
-function soldier(team, civil = false, boss = false, chief = false, skull = false) { // civil: enemigos vestidos de calle; el jefe va sin casco
-  const g = new THREE.Group(), ally = !team, street = !ally && civil, skin = flat(SKIN[team]), plaid = [];
+function soldier(team, civil = false, boss = false, chief = false, skull = false, bare = false) { // civil: enemigos vestidos de calle; el jefe va sin casco; bare: los de Brasil, sin camisa
+  const tone = bare ? BARE[bareN++ % BARE.length] : SKIN[team], g = new THREE.Group(), ally = !team, street = !ally && civil && !bare, skin = flat(tone, bare ? { roughness: .58 } : {}), plaid = [];
+  const zone = (q, y0, h) => { const u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, y0 + u.getY(i) * h); return q; }, sleeve = (q, x0, y0) => { const u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, x0 + u.getY(i) * .2, y0 + u.getX(i) * .25); return q; }; // a su franja de la textura de tatuajes
   const check = (geo, x, y, z, p) => { let q = plaid.find(o => o.parent === p); if (!q) { q = new THREE.Group(); p.add(q); plaid.push(q); } return mesh(geo, M.white, x, y, z, q); };
   const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : street ? 0x2a4670 : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
   const box = (m, w, h, d, x, y, z, p) => mesh(boxG(w, h, d), m, x, y, z, p);
@@ -1299,15 +1323,15 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   const seg = (a, b, r0, r1, fold) => { const L = a.distanceTo(b), o = lathe([[.001, -r0 * .9], [r0 * .82, -r0 * .5], [r0, 0], [(r0 + r1) / 2 * 1.03, L * .5], [r1, L], [r1 * .8, L + r1 * .5], [.001, L + r1 * .85]], 1, fold); return o.applyMatrix4(new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); };
   const TORSO = [[.25, -.03], [.27, .02], [.252, .1], [.246, .25], [.25, .38], [.25, .45], [.205, .535], [.095, .61]];
   const up = new THREE.Group(); up.position.y = .82; g.add(up);
-  if (!street) mesh(lathe(TORSO, .68, .022), cloth, 0, 0, 0, up);
+  if (!street && !bare) mesh(lathe(TORSO, .68, .022), cloth, 0, 0, 0, up);
   const head = new THREE.Group(); head.position.y = .76; up.add(head);
   const scarfH = new THREE.Group(), scarfB = new THREE.Group(), maskG = new THREE.Group();
   const ball = (m, a, x, y, z, p, sx = 1, sy = 1, sz = 1) => { const q = mesh(new THREE.SphereGeometry(a, a < .03 ? 8 : 12, a < .03 ? 6 : 9), m, x, y, z, p); q.scale.set(sx, sy, sz); return q; };
-  const eyes = (z = -.14) => { const iris = flat(0x2a1a10, { roughness: .1 }), eye = flat(0xe9e4dc, { roughness: .15 }), lid = flat(new THREE.Color(SKIN[team]).multiplyScalar(.82)), hair = flat(0x1d1512, { roughness: 1 });
+  const eyes = (z = -.14) => { const iris = flat(0x2a1a10, { roughness: .1 }), eye = flat(0xe9e4dc, { roughness: .15 }), lid = flat(new THREE.Color(tone).multiplyScalar(.82)), hair = flat(0x1d1512, { roughness: 1 });
     for (const s of [-1, 1]) { ball(eye, .0175, s * .05, .03, z, head); ball(iris, .0095, s * .05, .029, z - .0105, head); ball(lid, .0195, s * .05, .0385, z + .0015, head, 1.12, .72, 1); const b = box(hair, .05, .011, .014, s * .052, .06, z - .008, head); b.rotation.set(-.2, s * .3, s * -.1); } };
   const face = () => { // mandíbula, nariz, labios y orejas
-    const lip = flat(new THREE.Color(SKIN[team]).multiply(new THREE.Color(0xd99a8c))); ball(skin, .118, 0, -.07, -.03, head, .95, .88, .98); ball(skin, .03, 0, -.14, -.115, head, 1.25, .8, .8);
-    ball(skin, .017, 0, .018, -.158, head, .8, 1.9, .9); ball(skin, .019, 0, -.012, -.17, head, 1, .85, 1); for (const s of [-1, 1]) { ball(skin, .012, s * .015, -.016, -.16, head); ball(skin, .032, s * .147, .005, .005, head, .4, 1, .7); ball(skin, .04, s * .068, -.02, -.118, head, 1, .8, .7); }
+    const lip = flat(new THREE.Color(tone).multiply(new THREE.Color(0xd99a8c))); ball(skin, .118, 0, -.07, -.03, head, .95, .88, .98); if (!bare) ball(skin, .03, 0, -.14, -.115, head, 1.25, .8, .8);
+    ball(skin, .017, 0, .018, -.158, head, .8, 1.9, .9); ball(skin, .019, 0, -.012, -.17, head, 1, .85, 1); for (const s of [-1, 1]) { ball(skin, .012, s * .015, -.016, -.16, head); ball(skin, .032, s * .147, .005, .005, head, .4, 1, .7); if (!bare) ball(skin, .04, s * .068, -.02, -.118, head, 1, .8, .7); }
     ball(lip, .024, 0, -.063, -.139, head, 1.15, .28, .6); ball(lip, .022, 0, -.076, -.136, head, 1.05, .34, .6);
   };
   const helmet = flags => { // casco táctico negro: concha con orejeras, rieles, montura frontal, correas y bandera de México a cada lado
@@ -1358,6 +1382,15 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
     const cowl = mesh(new THREE.TorusGeometry(.15, .065, 8, 18), M.white, 0, .57, -.01, scarfB); cowl.rotation.x = 1.5;
     const drape = mesh(new THREE.ConeGeometry(.2, .3, 4, 1), M.white, 0, .41, -.12, scarfB); drape.rotation.set(Math.PI, 0, 0); drape.scale.z = .5;
     }
+  } else if (bare) {
+    // Sin camisa: torso con tatuajes, short blanco y cadena fina de oro
+    check(zone(lathe([[.205, -.03], [.212, .03], [.203, .12], [.214, .24], [.246, .36], [.252, .44], [.2, .535], [.086, .61]], .68, .003), .5, .5), 0, 0, 0, up);
+    tube(white, .222, .24, .12, -.02, up, .72); tube(flat(0xd9dade), .226, .226, .035, .035, up, .72); for (const e of [-1, 1]) box(flat(0xcfd0d4), .009, .085, .009, e * .018, -.015, -.176, up).rotation.z = e * .12; // pretina y cordón
+    const gold = flat(0xf0c040, { metalness: .85, roughness: .26 }), C = [[0, .605, .085], [.1, .604, .03], [.122, .572, -.068], [.082, .506, -.139], [0, .446, -.172], [-.082, .506, -.139], [-.122, .572, -.068], [-.1, .604, .03]].map(q => V(...q)); mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(C, true), 40, .0068, 5, true), gold, 0, 0, 0, up); const drop = mesh(new THREE.CylinderGeometry(.018, .018, .006, 12), gold, 0, .428, -.179, up); drop.rotation.x = Math.PI / 2;
+    const hair = flat(0x120d0b, { roughness: 1 }), crop = bareN % 2; mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); face();
+    const fade = flat(new THREE.Color(tone).lerp(new THREE.Color(0x120d0b), .62), { roughness: 1 }), cap = (m, r, t, y, k) => { const q = mesh(new THREE.SphereGeometry(r, 22, 12, 0, 6.3, 0, t), m, 0, y, .004, head); q.rotation.x = .3; q.scale.y = k; };
+    cap(fade, .1535, 1.72, -.006, 1); cap(hair, .157, 1.3, -.004, crop ? 1 : 1.14); if (!crop) for (let k = 0; k < 26; k++) { const a = k * 2.4, d = Math.sqrt(k / 26) * .125; ball(hair, .027, Math.sin(a) * d, .012 + Math.sqrt(.157 * .157 - d * d) * 1.08, .03 + Math.cos(a) * d, head); } // rapado o con volumen arriba
+    tube(skin, .082, .098, .13, -.175, head, 1);
   } else if (street) {
     // Camisa a cuadros con cuello y botones, y cinturón
     const navy = flat(0x1f2a4a), tan = flat(0xa9683a), gold = flat(0xd9b45a), hair = flat(0x1d1512), cream = flat(0xe9dcc0);
@@ -1401,6 +1434,9 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   const limb = (x, tx, ty, tz) => {
     const A = V(x * .9, -.045, 0), B = V(tx, ty, tz), E = x > 0 ? V(.3, -.25, -.09) : V(-.235, -.18, -.28); // hombro, mano y codo
     const hand = m => { ball(m, .05, tx, ty, tz - .01, arms, .85, .95, 1.1); for (let i = 0; i < 4; i++) { const q = box(m, .02, .055, .0185, tx - .043, ty + .018, tz - .05 + i * .021, arms); q.rotation.z = -.25; } const t = box(m, .019, .05, .022, tx + .04, ty + .02, tz - .012, arms); t.rotation.set(.5, 0, .3); };
+    if (bare) { // brazos desnudos: el izquierdo con manga de tatuajes, el derecho con unas piezas
+      const y = x < 0 ? .25 : 0; check(sleeve(seg(A, E, .079, .061, .004), .02, y), 0, 0, 0, arms); check(sleeve(seg(E, B.clone().lerp(E, .08), .06, .037, .004), .2, y), 0, 0, 0, arms); hand(skin); return;
+    }
     if (street) { // manga arremangada; el brazo izquierdo va tatuado, con los huesos de la mano
       const a = A, b = B, k = E, up1 = V(0, 1, 0), dir = b.clone().sub(k).normalize(), ink = flat(0x2b2626), bone = flat(0xd8bd9c), inked = x < 0;
       const part = (o, p, q) => { o.position.copy(p).add(q).multiplyScalar(.5); o.quaternion.setFromUnitVectors(up1, dir); return o; };
@@ -1416,8 +1452,9 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   };
   limb(.24, .1, -.08, -.32); limb(-.24, .03, -.04, -.58);
   const legs = [-1, 1].map(s => {
-    const l = new THREE.Group(); l.position.set(s * .11, .84, 0); g.add(l); mesh(lathe([[.062, -.74], [.076, -.69], [.07, -.62], [.083, -.5], [.079, -.41], [.086, -.36], [.1, -.2], [.112, -.05], [.1, .03], [.001, .07]], 1, .04), pants, 0, 0, 0, l); { const c = ally ? white : M.dark; ball(c, .07, 0, -.772, -.095, l, .93, .72, 1.5); ball(c, .066, 0, -.755, .035, l, .94, 1, .95); ball(c, .062, 0, -.72, -.025, l, .95, .8, 1.3); } // pierna con rodilla y pantorrilla, y pie
+    const l = new THREE.Group(); l.position.set(s * .11, .84, 0); g.add(l); if (bare) mesh(lathe([[.108, -.4], [.124, -.39], [.121, -.25], [.118, -.08], [.104, .03], [.001, .07]], 1, .03), white, 0, 0, 0, l); mesh(lathe([[.062, -.74], [.076, -.69], [.07, -.62], [.083, -.5], [.079, -.41], [.086, -.36], [.1, -.2], [.112, -.05], [.1, .03], [.001, .07]], bare ? .96 : 1, bare ? .004 : .04), bare ? skin : pants, 0, 0, 0, l); { const c = ally || bare ? white : M.dark; ball(c, .07, 0, -.772, -.095, l, .93, .72, 1.5); ball(c, .066, 0, -.755, .035, l, .94, 1, .95); ball(c, .062, 0, -.72, -.025, l, .95, .8, 1.3); } // pierna con rodilla y pantorrilla, y pie
     if (ally) { box(flat(0xc4c4cc), .118, .028, .25, 0, -.825, -.05, l); box(flat(0xc4c4cc), .07, .012, .1, 0, -.712, -.09, l); } // tenis
+    else if (bare) { const sole = flat(0xdcdde0), line = flat(0xb9bcc2); { const q = mesh(new THREE.CylinderGeometry(.07, .072, .03, 18), sole, 0, -.823, -.055, l); q.scale.z = 2; } for (const e of [-1, 1]) box(line, .008, .03, .07, e * .066, -.775, -.06, l).rotation.x = .5; for (let i = 0; i < 3; i++) box(line, .06, .007, .01, 0, -.722 - i * .012, -.1 - i * .022, l); const sock = mesh(new THREE.CylinderGeometry(.08, .074, .075, 14), white, 0, -.675, 0, l); sock.scale.z = 1.02; box(line, .008, .33, .026, s * .119, -.225, 0, l); } // tenis blancos, calceta y vivo del short
     else if (street) { // mezclilla rota y tenis negros
       const thread = flat(0xa9b9cc), bare = flat(0x6f87a8), blk = flat(0x131316), sole = flat(0x2c2c33);
       for (let i = 0; i < 5; i++) { const w = .1 - (i % 2) * .025, y = -.16 - i * .085 - (s > 0 ? .03 : 0), F = y > -.24 ? -.092 : y > -.34 ? -.081 : -.073; box(bare, w * .8, .026, .02, s * .008, y, F, l); box(thread, w * .7, .005, .023, s * .008, y + .006, F, l); box(thread, w * .55, .004, .023, s * .008, y - .007, F, l); }
@@ -1427,7 +1464,7 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   });
   head.scale.setScalar(.89);
   if (skull) bake(maskG, [], skullMat); else if (ally) { bake(scarfH, [], scarfMat); bake(scarfB, [], scarfMat); }
-  for (const q of plaid) bake(q, [], plaidMat);
+  for (const q of plaid) bake(q, [], bare ? inkMat(tone) : plaidMat);
   bake(head, [scarfH, maskG, ...plaid]); bake(arms, plaid); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB, ...plaid]);
   const gun = new THREE.Mesh(botGun('ak'), gunMat); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
   const shade = new THREE.Group(), blob = new THREE.Mesh(shadeGeo, shadeMat), flatten = new THREE.Matrix4(), dark = castMat.clone(), cast = []; shade.add(blob); scene.add(g); scene.add(shade);
@@ -1609,7 +1646,7 @@ const keys = {};
 const NAMES = [['Picoporte'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
 const ROLES = [{ gun: 'sniper', text: 'Usa el Barrett .50. Si se queda sin balas, saca la pistola.' }, { gun: 'ak', text: 'Usa la AK-47. Si se queda sin balas, saca la pistola.' }];
 function newEnt(team, name, bot, boss = false, chief = false) {
-  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, chief, nades: 0, toss: 0, body: soldier(team, cur.street, boss, chief, bot && !team), ai: {} };
+  return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, chief, nades: 0, toss: 0, body: soldier(team, cur.street, boss, chief, bot && !team, !!team && !!cur.bare), ai: {} };
 }
 function newMatch() {
   if (ents.length) for (const e of ents) e.kills = e.deaths = 0; // se reutilizan los personajes
@@ -1641,6 +1678,16 @@ function newSquad() {
   if (guns.filter(q => q === lead).length > 1) guns[guns.indexOf(lead)] = ['ak', 'sniper', 'pistol'].find(q => !guns.includes(q)); // contando la del jefe, nunca tres iguales
   for (const e of foes) if (!e.chief) { e.weapon = guns.pop() || 'ak'; giveGun(e); }
   squad = { plan, groups: parts.map(([size, col, guard]) => ({ col, guard, who: foes.slice(k, k += size), step: 0, goal: null, first: 0, hold: 0 })) };
+  if (cur.roofs) { // Brasil: las casas y los escondites cambian cada ronda
+    const first = foes.findIndex(e => e.weapon === 'sniper'); if (first > 0) foes.unshift(...foes.splice(first, 1)); // el Barrett, arriba
+    const hide = shuffle(cur.hides), a = hide[0], b = hide.find(q => flatD(V(q[0], 0, q[1]), V(a[0], 0, a[1])) > 6), sides = shuffle([-1, 1]); squad = { plan: 'defensa', groups: [] };
+    foes.forEach((e, i) => {
+      const g = { col: 0, who: [e], step: 0, goal: null, first: 0, hold: 0, goals: [] }; let at; squad.groups.push(g); e.ai.group = g; e.ai.slot = 0;
+      if (i < 2) { const [z, y] = pick(cur.roofs); e.ai.roof = { s: sides[i], z, y, t: 0 }; at = V(sides[i] * 6.5, y, z + pick([-2.5, .5, 3.5])); g.goal = at.clone(); }
+      else { const q = i === 2 ? a : b; at = V(q[0], 0, q[1]); e.ai.low = true; g.goal = at.clone(); g.hold = rnd(7, 16); g.goals = [[V(cur.mid(pick(C)), 0, 0), rnd(0, 3)], [cur.push(-1), 0]]; }
+      const n = nearNode(at); e.pos.copy(n); g.goal.copy(n);
+    }); return;
+  }
   const s = swapped ? 1 : -1, xs = foes.map(e => e.pos.x).sort((a, b) => a - b); let i = 0;
   for (const g of [...squad.groups].sort((a, b) => a.col - b.col)) for (const e of g.who) { e.pos.x = xs[i++]; e.ai.group = g; e.ai.slot = g.who.indexOf(e); } // cada grupo sale junto
   for (const g of squad.groups) {
@@ -1652,6 +1699,9 @@ function newSquad() {
   }
 }
 function squadGoal(e) { // siguiente destino con su grupo; null mientras espera a los demás o aguarda
+  const R = e.ai.roof; if (R) { // guardia de azotea: cambia de sitio sin bajar
+    if (now < R.t) return null; R.t = now + rnd(5, 12); return V(R.s * pick([5.5, 6.5, 8.5]), R.y, R.z + rnd(-5, 5));
+  }
   const a = e.ai, g = a.group, turn = [[0, 0], [1.2, .8], [-1.2, .8], [0, 1.9]][a.slot], spot = V(g.goal.x + turn[0], g.goal.y, g.goal.z + turn[1] * (swapped ? 1 : -1));
   if (a.step !== g.step) { a.step = g.step; a.tries = 0; a.there = false; return spot; }
   if (!a.there) { if ((Math.hypot(e.pos.x - spot.x, e.pos.z - spot.z) > 2.6 || Math.abs(e.pos.y - spot.y) > 1.5) && ++a.tries < 4) return spot; a.there = true; g.first = g.first || now; }
@@ -1682,7 +1732,7 @@ function endRound(w, why) {
   if (w >= 0) score[w]++;
   if (w >= 0 && score[w] >= WIN) { phase = 'end'; phaseT = 9; say(w ? 'Ganan los Enemigos' : '¡Victoria de los Aliados!', `Resultado final: ${score[0]} a ${score[1]}. Empieza otra partida enseguida.`); board(true); }
   else say(w < 0 ? 'Empate' : `Ronda para los ${TEAMS[w]}`, why || (w === 0 ? 'Buen trabajo' : w === 1 ? 'La próxima es vuestra' : 'Se acabó el tiempo'));
-  swapped = !cur.boss && !swapped; sound(w === 0 ? 'win' : 'lose'); hud();
+  swapped = !cur.boss && !cur.roofs && !swapped; sound(w === 0 ? 'win' : 'lose'); hud();
 }
 // Con J1 caído, su compañero tiene SOLO segundos para sobrevivir; cada baja suya reinicia la cuenta. Si se agota, muere
 const SOLO = 15; let solo = 0;
@@ -1934,7 +1984,7 @@ function hunt(e) { // perdió al rival: unos van directos y otros lo rodean por 
 function advance(e) { // de cobertura en cobertura hacia el destino, con una pausa para mirar en cada una
   const a = e.ai, s = (e.team === 0) !== swapped ? 1 : -1, hurry = phaseT < 65 ? .2 : 1;
   if (!a.dest) { a.dest = a.via.shift() || (a.group ? squadGoal(e) : buddyGoal(e)); a.hops = 0; a.hop = null; a.path = []; }
-  if (!a.dest) return { m: null, duck: false, ty: (s > 0 ? 0 : Math.PI) + Math.sin(now * .9 + (a.slot || 0) * 2) * .8 }; // vigila mientras espera
+  if (!a.dest) return { m: null, duck: !!a.low && a.group.step === 0 && Math.sin(now * .8 + e.pos.x) > -.3, ty: (s > 0 ? 0 : Math.PI) + Math.sin(now * .9 + (a.slot || 0) * 2) * .8 }; // vigila mientras espera
   const dx = a.dest.x - e.pos.x, dz = a.dest.z - e.pos.z, L = Math.hypot(dx, dz) || 1, l = cur.tall && Math.abs(a.dest.y - e.pos.y) > 1.5 ? Math.max(L, 10) : L, ahead = V(clamp(a.dest.x + dx / L * 18, 1 - HX, HX - 1), 1.6, clamp(a.dest.z + dz / L * 18, 1 - HZ, HZ - 1));
   if (!a.path.length && a.hop) {
     a.wait ||= now + rnd(.25, .85) * hurry; const mate = a.group?.who.some(q => q !== e && q.alive && q.ai.path.length && flatD(q.pos, e.pos) < 15); // relevos: uno corre y el otro cubre
@@ -1976,8 +2026,9 @@ function bot(e, dt) {
   if (!foe) { e.shots = 0; if (e.ammo[e.weapon].mag < magOf(e) * .45) reload(e); }
   if (e.boss) { if (!foe) ty = a.last && (a.alert > now || now - (a.seen || -9) < 3) ? Math.atan2(e.pos.x - a.last.x, e.pos.z - a.last.z) : Math.PI + Math.sin(now * .5) * .9; } // vigila la carretera
   else {
-    const k = a.know, press = cur.tall && !w.scope && k && flatD(k.pos, e.pos) > 38 && now - a.hitT > 1.2; // en la favela, sin mira y de lejos no se quedan tirando: avanzan por casas y azoteas
-    if (!press && k && (foe || now - k.t < (a.cov ? a.nerve : 1.2))) {
+    if (a.roof && phaseT < 40) a.roof = null; // al final de la ronda bajan a buscarte
+    const k = a.know, press = cur.tall && !a.roof && !w.scope && k && flatD(k.pos, e.pos) > 38 && now - a.hitT > 1.2; // en la favela, sin mira y de lejos no se quedan tirando: avanzan por casas y azoteas
+    if (!press && k && (foe || now - (a.roof && !a.cov ? a.seen ?? -9 : k.t) < (a.cov ? a.nerve : 1.2))) {
       if (a.dest) { a.dest = a.hop = null; a.via = []; a.path = []; }
       if (a.cov && now > a.cov.chk) { a.cov.chk = now + .45; const q = shelter(a.cov.p, k.eye); if (!q || !(q.low || q.peek)) { a.cov = null; a.path = []; } else { a.cov.low = q.low; a.cov.peek = q.peek; } } // el rival se movió y ya no tapa
       if (!a.cov && now > a.covT) { a.covT = now + rnd(.6, 1.1); const need = !foe || now - a.hitT < 1 || e.reload || e.ammo[e.weapon].mag < 4 || e.hp < 50; if (Math.random() < L.brain * (need ? 1 : .3) && (a.cov = findCover(e, k.eye))) { a.cov.st = 'go'; a.cov.chk = now + .6; goTo(e, a.cov.p); } }
@@ -1986,7 +2037,7 @@ function bot(e, dt) {
         const far = flatD(foe.pos, e.pos); if ((a.strafeT -= dt) <= 0) { a.strafeT = rnd(.4, 1.1); a.strafe = pick([-1, 1, 0]); a.low = far > 12 && Math.random() < .4; }
         const s = w.scope ? 0 : a.strafe, f = e.weapon === 'pistol' && far > 16 ? .9 : 0; go = { m: [Math.cos(e.yaw) * s - Math.sin(e.yaw) * f, -Math.sin(e.yaw) * s - Math.cos(e.yaw) * f], duck: a.low && !f }; speed *= .6;
       } else ty = Math.atan2(e.pos.x - k.pos.x, e.pos.z - k.pos.z);
-    } else { if (press) { if (a.cov) { a.cov = null; a.path = []; } } else if (k) hunt(e); go = advance(e); if (go.ty !== undefined) ty = go.ty; }
+    } else { if (press) { if (a.cov) { a.cov = null; a.path = []; } } else if (k) a.roof ? (a.know = a.cov = a.hop = null, a.path = []) : hunt(e); go = advance(e); if (go.ty !== undefined) ty = go.ty; }
     if (nade.on && nade.by.team !== e.team && flatD(nade.p, e.pos) < 7.5) { const d = flatD(nade.p, e.pos) || 1; go = { m: [(e.pos.x - nade.p.x) / d, (e.pos.z - nade.p.z) / d], duck: false }; speed = w.speed; } // ¡granada! se aparta
     if (go?.m) { [wx, wz] = go.m; } if (go) duck = go.duck;
     a.stuck = a.path.length && Math.hypot(e.vel.x, e.vel.z) < .6 ? a.stuck + dt : 0; if (a.stuck > .8 || (a.path.length && now - a.pathT > 25)) { a.path = []; a.stuck = 0; a.cov = a.hop = null; }
