@@ -819,16 +819,14 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   // Blindado 6x6 de la policía, atravesado en la salida de cada base. El casco lleva su pintura en una textura: costados, frente y lámina lisa
   const livery = tex(1024, (g, s) => {
     const K = '#1d1f23', G = '#7f858b', W = '#d9dad6', poly = (c, l) => { g.fillStyle = c; g.beginPath(); l.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.fill(); }, F = 'px "Arial Black", Impact, Arial, sans-serif';
-    const shield = (x, y, k) => { g.save(); g.translate(x, y); g.scale(k, k); const P = new Path2D('M-30-36H30V6C30 26 14 36 0 44C-14 36-30 26-30 6Z'); g.fillStyle = '#16171a'; g.fill(P); g.save(); g.clip(P); g.fillStyle = '#b3222a'; g.fillRect(-10, -50, 20, 110); g.restore(); g.lineWidth = 5; g.strokeStyle = '#e4e4e0'; g.stroke(P); g.fillStyle = '#e4e4e0'; for (const a of [-.75, .75]) { g.save(); g.rotate(a); g.fillRect(-2.5, -24, 5, 46); g.restore(); } g.restore(); };
     g.fillStyle = K; g.fillRect(0, 0, s, s);
     for (const B of [0, 1]) { // costados de 1024x300; el segundo es el izquierdo, con el frente al otro lado
       g.save(); g.beginPath(); g.rect(0, B * 300, s, 300); g.clip(); g.translate(0, B * 300); g.save(); if (B) { g.translate(s, 0); g.scale(-1, 1); }
       poly(G, [[0, 60], [120, 40], [190, 130], [330, 120], [300, 210], [120, 190], [0, 200]]); poly(W, [[150, 0], [470, 0], [560, 90], [700, 110], [820, 190], [640, 175], [480, 150], [330, 130], [250, 60]]); poly(G, [[470, 0], [700, 0], [820, 120], [700, 110], [560, 90]]); poly(K, [[560, 0], [640, 0], [690, 60], [610, 55]]);
       for (const [x, y, w, h] of [[500, 90, 74, 150], [205, 80, 60, 64]]) { g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 3; g.strokeRect(x, y, w, h); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 2; g.strokeRect(x + 3, y + 3, w, h); } // puerta y trampilla
       g.fillStyle = 'rgba(0,0,0,.5)'; for (let x = 20; x < s; x += 34) { g.beginPath(); g.arc(x, 288, 3, 0, 7); g.fill(); } g.restore();
-      g.fillStyle = '#eceae4'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = '900 74' + F; g.fillText('BOPE', B ? 760 : 264, 232, 210); g.font = '700 24' + F; g.fillText('2404', B ? 950 : 74, 222); shield(B ? 405 : 619, 205, 1.1); g.restore();
+      g.fillStyle = '#eceae4'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = '700 24' + F; g.fillText('2404', B ? 950 : 74, 222); g.restore();
     }
-    g.fillStyle = '#eceae4'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 120' + F; g.fillText('BOPE', 300, 690, 285); shield(300, 812, 1.15); // frente: 600x260 en y = 620
     blots(g, s, 30, ['120,108,90', '20,20,22', '150,140,122'], 20, 90, .13); g.fillStyle = 'rgba(122,106,82,.16)'; for (const y of [270, 570]) g.fillRect(0, y, s, 30); speckle(g, s, 2600, ['#0e0f11', '#a8a69e'], 2.4);
   });
   const hulls = [], rides = new THREE.Group(), armored = (x, z, turn) => {
@@ -1760,9 +1758,9 @@ function newRound() {
     e.main = e.bot && !e.team ? ROLES[cfg.role].gun : null; // el compañero respeta su especialidad
     e.weapon = e.main || (e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon);
     e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0, know: null, cov: null, covT: 0, dest: null, via: [], hop: null, hops: 0, hitT: -9, nerve: rnd(2, 4) };
-    if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'sniper'; e.ammo.sniper.mag = magOf(e); } // doble vida y siempre con Barrett
-    if (e.chief) { e.hp = 200; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: doble vida y una granada
-    if (e.chief === 'ops') { e.weapon = 'lmg'; e.nades = 0; } // el de Brasil: doble vida y M249
+    if (e.boss) { e.pos.copy(cur.boss); e.hp = 250; e.weapon = 'sniper'; e.ammo.sniper.mag = magOf(e); } // 250 de vida y siempre con Barrett
+    if (e.chief) { e.hp = 250; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: 250 de vida y una granada
+    if (e.chief === 'ops') { e.weapon = 'lmg'; e.nades = 0; } // el de Brasil: misma vida y M249
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
   nade.on = nade.m.visible = false; intel[0] = intel[1] = null; newSquad(); turnNight();
