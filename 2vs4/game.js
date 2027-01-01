@@ -142,7 +142,12 @@ function surf(o, { d = [1, .2, .2, .2], grime = 0, bump = 0, rough = .9, gloss =
       R('vertexShader', 'gP = position; gN = normal;', 'gW = (modelMatrix * vec4(position, 1.)).xz;'); R('vertexShader', 'varying vec3 gP;', 'varying vec2 gW;'); R('fragmentShader', 'varying vec3 gP;', 'varying vec2 gW; uniform sampler2D aT; uniform vec2 aS;');
       s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'vec2 aU = gW / aS * .5 + .5; if (all(greaterThan(aU, vec2(0.))) && all(lessThan(aU, vec2(1.)))) outgoingLight *= 1. - texture2D(aT, aU).r;\n#include <opaque_fragment>');
     }
-    if (gloss) R('fragmentShader', '#include <metalnessmap_fragment>', 'metalnessFactor = gR.y * (1. - gD);');
+    if (gloss) {
+      R('fragmentShader', '#include <metalnessmap_fragment>', 'metalnessFactor = max(gR.y, 0.) * (1. - gD);');
+      s.fragmentShader = s.fragmentShader.replace('float gD = gG', `if (gR.y < -.5) { // madera: vetas a lo largo
+        vec2 gV = gY ? gP.xz : gP.yz; float v1 = texture2D(gT, gV * vec2(7., .55)).a, v2 = texture2D(gT, gV * vec2(22., 1.1) + .3).b; diffuseColor.rgb *= mix(.5, 1.35, smoothstep(.25, .8, v1 * .65 + v2 * .35)) * vec3(1., .97, .92); }
+      float gD = gG`);
+    }
     R('fragmentShader', '#include <normal_fragment_maps>', 'vec2 gB = (g1.rg - .5) * gK.w * smoothstep(.1, .7, roughnessFactor); normal = normalize(normal + normalMatrix * (gY ? vec3(gB.x, 0., gB.y) : gX ? vec3(0., gB.y, gB.x) : vec3(gB, 0.)));');
   };
   return m;
@@ -858,51 +863,110 @@ function clearWalk(a, b) {
 }
 
 // ---------- Modelos ----------
-function gunModel(id, open = false) { // open: bípode desplegado, para la portada
-  const g = new THREE.Group(), wood = flat(0x7d4a2b, { roughness: .5 }), steel = flat(0x313236, { metalness: .6, roughness: .38 }), sight = flat(0xff1010, { emissive: 0x900000 }), edge = flat(0x5b5d63, { metalness: .6, roughness: .35 });
+// Suaviza las caras que casi coinciden y deja vivos los cantos de verdad
+function crease(g, min = .7) {
+  if (g.index) g = g.toNonIndexed(); g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, at = new Map(), out = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const k = `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`; at.has(k) ? at.get(k).push(i) : at.set(k, [i]); }
+  for (const l of at.values()) for (const i of l) { let x = 0, y = 0, z = 0; for (const j of l) if (n.getX(i) * n.getX(j) + n.getY(i) * n.getY(j) + n.getZ(i) * n.getZ(j) > min) { x += n.getX(j); y += n.getY(j); z += n.getZ(j); } const d = Math.hypot(x, y, z) || 1; out[i * 3] = x / d; out[i * 3 + 1] = y / d; out[i * 3 + 2] = z / d; }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3)); return g;
+}
+// Armas. El cañón apunta a -z; las miras, la boca y el cargador están donde los esperan el apuntado y las animaciones
+function gunModel(id, open = false, low = false) { // open: bípode desplegado, para la portada; low: la que llevan los demás
+  const g = new THREE.Group(), mat = (c, metalness, roughness) => flat(c, { metalness, roughness }), sight = flat(0xff1010, { emissive: 0x900000 });
   const b = (m, w, h, d, x, y, z, rx = 0, p = g) => { const q = mesh(boxG(w, h, d), m, x, y, z, p); q.rotation.x = rx; return q; };
-  const c = (m, r, l, x, y, z, r2 = r) => { const q = mesh(new THREE.CylinderGeometry(r2, r, l, 12), m, x, y, z, g); q.rotation.x = -Math.PI / 2; return q; };
+  const rod = (m, r, A, B, r2 = r, p = g, n = 10) => { const a = V(...A), e = V(...B), q = mesh(new THREE.CylinderGeometry(r2, r, a.distanceTo(e), low ? 6 : n), m, 0, 0, 0, p); q.position.copy(a).add(e).multiplyScalar(.5); q.quaternion.setFromUnitVectors(V(0, 1, 0), e.sub(a).normalize()); return q; };
+  // Pieza torneada a lo largo del cañón: pts [radio, z] de atrás hacia delante
+  const turn = (m, pts, x, y, p = g, n = 20) => { const c = []; pts.forEach(([a, z]) => c.push(new THREE.Vector2(Math.max(a, .0001), -z))); return mesh(crease(new THREE.LatheGeometry(c, low ? 10 : n).rotateX(-Math.PI / 2), .8), m, x, y, 0, p); };
+  const path = (pts, smooth) => { let P = pts.map(q => new THREE.Vector2(...q)); if (smooth) { const c = new THREE.CatmullRomCurve3(pts.map(([x, y]) => V(x, y)), true, 'centripetal'); P = c.getPoints(pts.length * (low ? 2 : 4)).slice(0, -1).map(q => new THREE.Vector2(q.x, q.y)); } return P; };
+  const solidOf = (pts, d, bev, smooth, holes, seg) => { const s = new THREE.Shape(path(pts, smooth)); for (const q of holes) s.holes.push(new THREE.Path(path(q, true))); return new THREE.ExtrudeGeometry(s, { depth: d - bev * 2, bevelEnabled: bev > 0, bevelSize: bev, bevelThickness: bev, bevelOffset: -bev, bevelSegments: seg }).translate(0, 0, bev); };
+  // Perfil visto de lado [z, y], con ancho w
+  const side = (m, pts, w, { x = 0, bev = .003, smooth = false, holes = [], seg = 2, p = g } = {}) => mesh(crease(solidOf(pts, w, bev, smooth, holes, low ? 1 : seg).translate(0, 0, -w / 2).rotateY(-Math.PI / 2)), m, x, 0, 0, p);
+  // Sección vista de frente [x, y], alargada de z0 a z1
+  const bar = (m, pts, z0, z1, bev = .0015, p = g) => mesh(crease(solidOf(pts, z1 - z0, bev, false, [], 1).translate(0, 0, z0)), m, 0, 0, 0, p);
+  const arch = (w, y0, y1, n = 8) => { const q = [[-w, y0], [w, y0]]; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI; q.push([Math.cos(a) * w, y1 + Math.sin(a) * w * .75]); } return q; };
+  const tube = (m, r, pts, p = g, n = 14) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => V(...q))), low ? 5 : n, r, low ? 4 : 7), m, 0, 0, 0, p);
+  const pin = (m, r, y, z, w) => { if (low) return; const q = mesh(new THREE.CylinderGeometry(r, r, w, 10), m, 0, y, z, g); q.rotation.z = Math.PI / 2; return q; };
   const mag = new THREE.Group(); g.add(mag); g.userData.mag = mag;
   if (id === 'ak') {
-    b(steel, .046, .07, .27, 0, .03, -.06); b(edge, .04, .022, .25, 0, .072, -.05); b(wood, .052, .05, .18, 0, .028, -.28); b(wood, .04, .028, .15, 0, .07, -.27);
-    c(steel, .011, .34, 0, .03, -.5); c(edge, .009, .16, 0, .068, -.42); c(steel, .016, .05, 0, .03, -.68); b(sight, .008, .06, .012, 0, .075, -.6); b(steel, .034, .006, .03, 0, .084, -.2); for (const s of [-1, 1]) b(steel, .009, .018, .03, s * .0125, .094, -.2); // alza con muesca: deja ver el punto rojo
-   
-    b(wood, .036, .1, .042, 0, -.045, .045, .3); b(wood, .038, .075, .22, 0, .01, .19, .12); b(steel, .04, .085, .012, 0, -.004, .3);
-    b(steel, .012, .008, .07, 0, -.03, 0); b(edge, .034, .012, .02, .03, .055, -.04);
-    b(edge, .03, .08, .06, 0, -.04, -.1, .15, mag); b(edge, .03, .08, .058, 0, -.1, -.118, .4, mag); b(edge, .03, .06, .056, 0, -.15, -.145, .62, mag);
+    const S = mat(0x44474d, .6, .4), K = mat(0x2b2d31, .5, .46), E = mat(0x8b8f96, .75, .32), W = mat(0x7b4526, -1, .42), W2 = mat(0x6a3a20, -1, .46), D = mat(0x08080a, .2, .8);
+    // Cajón, tapa con nervios y munición a la vista
+    side(S, [[-.205, -.006], [.088, -.006], [.09, .03], [.078, .05], [-.205, .05]], .034, { bev: .003 }); bar(S, arch(.0158, .046, .063), -.128, .082, .003); for (const z of [-.1, -.066, -.032, .002, .036]) bar(S, arch(.0171, .05, .063), z - .0045, z + .0045, .0015);
+    side(K, [[-.072, .034], [.03, .034], [.03, .052], [-.072, .052]], .0355, { x: .001, bev: .001 }); rod(E, .0075, [.011, .05, -.07], [.011, .05, .02]); // ventana y portacerrojo
+    rod(E, .0042, [.014, .052, -.045], [.04, .056, -.047]); mesh(new THREE.SphereGeometry(.0062, 10, 8), E, .041, .0562, -.047, g); // palanca de carga
+    side(K, [[-.07, .012], [.05, .021], [.07, .034], [.07, .042], [.055, .038], [.045, .03], [-.07, .018]], .0035, { x: .0195, bev: .001 }); pin(E, .006, .034, .062, .041); // selector
+    for (const [y, z, R] of [[.004, -.185, .0035], [.036, -.19, .0035], [.004, -.125, .003], [.008, -.02, .0035], [.008, .022, .0035], [.004, .07, .003], [.034, .078, .003]]) pin(E, R, y, z, .0362); // remaches y ejes
+    for (const s of [-1, 1]) side(S, [[-.118, .004], [-.07, .004], [-.07, .022], [-.118, .022]], .0015, { x: s * .0172, bev: .0006, smooth: true }); // hundido sobre el cargador
+    // Alza, tubo de gases, guardamanos y cañón
+    side(S, [[-.215, .018], [-.128, .018], [-.128, .06], [-.15, .081], [-.2, .086], [-.215, .078]], .027, { bev: .003 }); side(E, [[-.205, .084], [-.13, .075], [-.13, .08], [-.205, .091]], .0135, { bev: .001 }); for (const s of [-1, 1]) b(K, .0075, .016, .009, s * .0108, .0945, -.2); rod(K, .0045, [-.0135, .083, -.188], [.0135, .083, -.188]);
+    side(W, [[-.4, .006], [-.36, -.004], [-.3, -.006], [-.24, -.003], [-.212, .002], [-.212, .047], [-.3, .049], [-.4, .047]], .047, { bev: .012, seg: 4 }); for (const s of [-1, 1]) side(D, [[-.37, .034], [-.25, .034], [-.25, .038], [-.37, .038]], .001, { x: s * .0236, bev: 0 }); // madera baja con su ranura
+    turn(W, [[.001, -.214], [.0155, -.215], [.0185, -.235], [.0185, -.33], [.0155, -.352], [.001, -.353]], 0, .068); for (const z of [-.212, -.403]) side(S, [[z - .006, -.002], [z + .006, -.002], [z + .006, z < -.3 ? .05 : .03], [z - .006, z < -.3 ? .05 : .03]], .05, { bev: .004 });
+    turn(S, [[.001, -.35], [.0105, -.351], [.0105, -.44], [.0118, -.441], [.0118, -.452], [.0098, -.453], [.0098, -.478], [.001, -.479]], 0, .068); side(S, [[-.492, .02], [-.455, .02], [-.452, .045], [-.462, .08], [-.484, .08], [-.494, .045]], .022, { bev: .004 }); // bloque de gases
+    turn(S, [[.001, -.2], [.0125, -.201], [.0125, -.45], [.0102, -.47], [.0102, -.585], [.0145, -.586], [.0145, -.628], [.0102, -.629], [.0102, -.672], [.0128, -.673], [.0128, -.715], [.0118, -.72], [.0062, -.72], [.0062, -.7], [.001, -.7]], 0, .03, g, 24); // cañón con boca hueca
+    rod(E, .0032, [0, .011, -.4], [0, .011, -.655], .0032); rod(E, .0046, [0, .011, -.64], [0, .011, -.66]); // baqueta
+    side(S, [[-.624, .036], [-.59, .036], [-.593, .058], [-.6, .07], [-.616, .07], [-.622, .058]], .018, { bev: .003 }); for (const s of [-1, 1]) side(S, [[-.617, .064], [-.598, .064], [-.6, .09], [-.607, .1], [-.613, .09]], .0042, { x: s * .0118, bev: .0012 }); rod(sight, .0027, [0, .066, -.607], [0, .105, -.607], .0023); // torre con orejas y punto rojo
+    // Empuñadura, guardamonte y culata
+    side(W2, [[.014, -.004], [.06, -.005], [.066, -.03], [.083, -.085], [.082, -.104], [.06, -.109], [.046, -.1], [.034, -.055], [.022, -.032]], .031, { bev: .01, seg: 4, smooth: true });
+    tube(S, .0031, [[0, -.006, -.07], [0, -.03, -.068], [0, -.042, -.05], [0, -.043, -.01], [0, -.034, .016], [0, -.016, .026]]); tube(E, .0034, [[0, -.002, -.012], [0, -.018, -.011], [0, -.03, -.02], [0, -.034, -.024]], g, 8); side(S, [[-.083, -.004], [-.066, -.004], [-.07, -.026], [-.078, -.03]], .012, { bev: .002 }); // gatillo y retén
+    side(W, [[.082, .046], [.12, .045], [.2, .038], [.302, .028], [.302, -.084], [.27, -.076], [.2, -.046], [.13, -.012], [.082, -.002]], .037, { bev: .0125, seg: 5 }); side(K, [[.298, .031], [.3055, .03], [.3055, -.087], [.298, -.088]], .038, { bev: .003 }); tube(S, .0024, [[-.02, -.03, .235], [-.027, -.034, .228], [-.027, -.05, .245], [-.02, -.05, .252]], g, 10);
+    // Cargador curvo con nervios
+    const C = [[-.097, .004], [-.1, -.04], [-.111, -.085], [-.13, -.13], [-.156, -.172]], off = (a, e, k = 1) => { const L = [], N = []; C.forEach(([z, y], i) => { const [z0, y0] = C[Math.max(0, i - 1)], [z1, y1] = C[Math.min(4, i + 1)], d = Math.hypot(z1 - z0, y1 - y0), nz = -(y1 - y0) / d, ny = (z1 - z0) / d; if (i < k) return; L.push([z + nz * a, y + ny * a]); N.unshift([z + nz * e, y + ny * e]); }); return [...L, ...N]; };
+    const fine = pts => { const n = pts.length / 2, one = l => new THREE.SplineCurve(l.map(q => new THREE.Vector2(...q))).getPoints(low ? 6 : 14).map(q => [q.x, q.y]); return [...one(pts.slice(0, n)), ...one(pts.slice(n))]; };
+    side(S, fine(off(-.031, .031, 0)), .0255, { p: mag, bev: .003 }); for (const a of [-.0265, -.009, .009, .0265]) side(S, fine(off(a - .0035, a + .0035)), .0285, { p: mag, bev: .0014, seg: 1 }); const base = b(S, .0285, .006, .068, 0, -.1735, -.1565, .56, mag); base.position.y -= .001;
     g.userData.muzzle = V(0, .03, -.72);
   } else if (id === 'sniper') {
-    // Barrett .50, todo en negro: cajón largo, cañón pesado con freno de boca, bípode plegado y mira
-    const k0 = flat(0x1a1a1d), k1 = flat(0x28282d), k2 = flat(0x3c3c43), lens = flat(0x25324a);
-    b(k1, .056, .06, .56, 0, .045, -.08); b(k0, .05, .045, .5, 0, -.002, -.05); b(k2, .03, .014, .5, 0, .082, -.08); for (let i = 0; i < 9; i++) b(k0, .034, .008, .012, 0, .09, -.3 + i * .055); // cajón y riel
-    b(k2, .058, .008, .5, 0, .017, -.06); for (let i = 0; i < 4; i++) b(k0, .0575, .022, .03, 0, .05, -.33 + i * .045); // junta y ventilación
-    c(k1, .02, .16, 0, .045, -.43, .024); c(k0, .0145, .4, 0, .045, -.68); for (let i = 0; i < 5; i++) c(k2, .0165, .012, 0, .045, -.56 - i * .055); // cañón con anillos
-    c(k1, .021, .03, 0, .045, -.87); for (const [z, w] of [[-.9, .085], [-.95, .075]]) { const q = b(k1, w, .036, .026, 0, .045, z); q.rotation.y = 0; for (const s of [-1, 1]) { const a = b(k0, .034, .034, .014, s * w * .42, .045, z + .016); a.rotation.y = s * .6; } } b(k1, .03, .032, .1, 0, .045, -.925); // freno de boca en flecha
-    b(k1, .044, .075, .16, 0, .005, .27); b(k0, .05, .115, .03, 0, -.005, .36); b(k2, .03, .02, .13, 0, .06, .25); b(k0, .016, .07, .016, 0, -.065, .3); // culata
-    b(k0, .036, .1, .046, 0, -.075, .09, .3); b(k2, .012, .008, .075, 0, -.05, .035); b(k2, .012, .03, .008, 0, -.036, -.002); // empuñadura y guardamonte
-    if (open) for (const s of [-1, 1]) { const l = b(k2, .013, .235, .013, s * .053, -.125, -.325); l.rotation.set(.08, 0, s * .3); b(k0, .034, .014, .034, s * .088, -.236, -.335); }
-    else for (const s of [-1, 1]) { const l = b(k2, .012, .012, .26, s * .03, -.02, -.44, .06); l.rotation.y = s * .05; b(k0, .02, .02, .03, s * .037, -.012, -.57); }
-    b(k1, .07, .024, .03, 0, -.01, -.315); // bípode plegado
-    c(k0, .017, .2, 0, .128, -.06); c(k0, .027, .09, 0, .128, -.2, .029); c(k0, .022, .06, 0, .128, .06, .019); c(lens, .024, .004, 0, .128, -.246); c(k2, .0225, .006, 0, .128, .03); c(k2, .02, .02, 0, .128, -.06); b(k2, .017, .024, .02, 0, .152, -.06); b(k2, .024, .017, .02, .018, .128, -.06); for (const z of [-.12, .01]) b(k1, .018, .034, .022, 0, .102, z); // mira
-    const bolt = b(k2, .05, .014, .016, .05, .05, .06); mesh(new THREE.SphereGeometry(.013, 8, 6), k2, .026, 0, 0, bolt); g.userData.bolt = bolt;
-    b(k1, .038, .11, .1, 0, -.075, -.07, .06, mag); b(k2, .042, .014, .106, 0, -.13, -.067, .06, mag); g.userData.muzzle = V(0, .045, -.98);
+    const K = mat(0x1d1e21, .35, .42), M = mat(0x303237, .5, .4), E = mat(0x62656c, .7, .33), R = mat(0x141416, 0, .8), D = mat(0x040405, 0, .9), G = mat(0x1a2c4a, .1, .05);
+    // Cajón superior achaflanado con ventanas, e inferior con pozo del cargador
+    bar(M, [[-.024, .016], [.024, .016], [.0285, .024], [.0285, .058], [.018, .077], [-.018, .077], [-.0285, .058], [-.0285, .024]], -.385, .2, .0025);
+    for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) { const z = -.36 + i * .034; side(D, [[z, .034], [z + .02, .034], [z + .02, .05], [z, .05]], .002, { x: s * .0281, bev: 0, smooth: true }); } for (const z of [-.19, -.15, .16, .185]) { const q = mesh(new THREE.CylinderGeometry(.0034, .0034, .003, 6), E, s * .0287, .03, z, g); q.rotation.z = Math.PI / 2; } side(K, [[-.19, .021], [.19, .021], [.19, .0245], [-.19, .0245]], .002, { x: s * .0284, bev: 0 }); }
+    side(D, [[-.1, .036], [-.01, .036], [-.01, .057], [-.1, .057]], .002, { x: .0282, bev: 0 }); side(E, [[-.096, .039], [-.014, .039], [-.014, .053], [-.096, .053]], .002, { x: .0288, bev: .0006 }); side(K, [[-.1, .03], [.07, .03], [.07, .034], [-.1, .034]], .005, { x: .0285, bev: .001 }); // ventana de expulsión
+    side(K, [[-.33, .018], [-.325, -.004], [-.2, -.01], [-.135, -.03], [.0, -.03], [.03, -.024], [.2, -.022], [.205, .018]], .046, { bev: .003 }); side(M, [[-.13, -.045], [-.01, -.045], [-.006, -.018], [-.134, -.018]], .05, { bev: .004 }); for (const z of [-.3, -.17, .03, .15]) pin(E, .0042, .004, z, .0475);
+    // Riel con dientes
+    b(K, .016, .008, .55, 0, .08, -.1); for (let i = 0; i < 27; i++) side(M, [[-.372 + i * .0205, .082], [-.3605 + i * .0205, .082], [-.3605 + i * .0205, .09], [-.372 + i * .0205, .09]], .0215, { bev: .0012, seg: 1 });
+    // Cañón pesado acanalado y freno de boca en flecha
+    turn(M, [[.001, -.38], [.0245, -.381], [.0245, -.4], [.0225, -.404], [.021, -.47], [.0178, -.478], [.0168, -.84], [.019, -.842], [.019, -.868], [.001, -.869]], 0, .045, g, 28); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, q = b(D, .0032, .0016, .32, Math.cos(a) * .0172, .045 + Math.sin(a) * .0172, -.655); q.rotation.z = a + Math.PI / 2; }
+    { const half = [[.0165, .864], [.021, .88], [.046, .862], [.048, .868], [.048, .88], [.027, .914], [.046, .9], [.048, .906], [.048, .918], [.026, .955], [.0185, .976]], o = solidOf([...half, ...half.map(([x, z]) => [-x, z]).reverse()], .036, .003, false, [], 2).translate(0, 0, -.018).rotateX(-Math.PI / 2); mesh(crease(o), K, 0, .045, 0, g); for (const s of [-1, 1]) for (const z of [-.893, -.931]) { const q = b(D, .016, .02, .008, s * .036, .045, z); q.rotation.y = s * .56; } turn(D, [[.001, -.9755], [.0085, -.9756], [.0085, -.9768], [.001, -.9769]], 0, .045); turn(E, [[.0085, -.975], [.0118, -.9752], [.0118, -.978], [.0085, -.978]], 0, .045); }
+    // Mira telescópica
+    turn(K, [[.0188, .0655], [.0192, .072], [.0222, .072], [.0228, .066], [.0228, .034], [.021, .03], [.0165, .018], [.0165, -.005], [.021, -.012], [.021, -.05], [.0165, -.058], [.0165, -.12], [.018, -.13], [.0285, -.168], [.0295, -.18], [.0295, -.262], [.0265, -.262], [.0265, -.25]], 0, .128, g, 28); for (const [z, a] of [[.05, .0236], [.056, .0236], [.062, .0236], [-.185, .0302], [-.256, .0302]]) turn(E, [[a - .002, z + .0018], [a, z + .0012], [a, z - .0012], [a - .002, z - .0018]], 0, .128, g, 28);
+    turn(G, [[.0268, -.252], [.014, -.2485], [.001, -.247]], 0, .128, g, 24); turn(G, [[.001, .068], [.011, .0675], [.0195, .066]], 0, .128, g, 20);
+    const knob = (x, y, z, ax) => { for (const [a, l, o, m] of [[.0105, .008, .004, K], [.0125, .014, .014, M], [.0105, .003, .0225, E]]) { const q = mesh(new THREE.CylinderGeometry(a, a, l, 18), m, x + (ax ? o : 0), y + (ax ? 0 : o), z, g); if (ax) q.rotation.z = Math.PI / 2; } if (!low) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, c = Math.cos(a) * .0125, s = Math.sin(a) * .0125; if (ax) rod(K, .0009, [x + .008, y + c, z + s], [x + .02, y + c, z + s], .0009, g, 4); else rod(K, .0009, [x + c, y + .008, z + s], [x + c, y + .02, z + s], .0009, g, 4); } }; knob(0, .147, -.031, false); knob(.019, .128, -.031, true);
+    for (const z of [-.1, .008]) { turn(M, [[.016, z + .011], [.0205, z + .0105], [.0205, z - .0105], [.016, z - .011]], 0, .128); side(M, [[z - .012, .088], [z + .012, .088], [z + .009, .113], [z - .009, .113]], .024, { bev: .003 }); if (!low) for (const s of [-1, 1]) for (const e of [-.006, .006]) rod(E, .0022, [s * .021, .123, z + e], [s * .021, .134, z + e], .0022, g, 6); }
+    // Culata hueca, cantonera de goma y monopié
+    side(K, [[.195, .074], [.33, .071], [.342, .06], [.342, -.055], [.322, -.062], [.298, -.05], [.275, -.02], [.195, -.02]], .042, { bev: .005, seg: 3, holes: [[[.222, .006], [.3, .006], [.314, -.01], [.308, -.03], [.292, -.02], [.272, -.006], [.222, -.006]]] }); side(R, [[.2, .072], [.318, .07], [.312, .084], [.215, .085]], .03, { bev: .006, seg: 3 }); // carrillera
+    side(R, [[.34, .068], [.358, .064], [.364, .03], [.363, -.03], [.356, -.062], [.34, -.06]], .047, { bev: .006, seg: 3 }); for (let i = 0; i < 9; i++) b(D, .0478, .0022, .01, 0, .046 - i * .012, .353); rod(M, .0085, [0, -.045, .305], [0, -.075, .305]); rod(E, .0055, [0, -.07, .305], [0, -.098, .305]); rod(R, .011, [0, -.095, .305], [0, -.104, .305]);
+    // Empuñadura rugosa, guardamonte y gatillo
+    side(R, [[.06, -.018], [.102, -.018], [.108, -.04], [.126, -.1], [.123, -.116], [.1, -.121], [.088, -.112], [.079, -.072], [.068, -.045]], .034, { bev: .011, seg: 4, smooth: true }); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const y = -.052 - i * .0095, z = .0955 + i * .0026; side(D, [[z - .012, y], [z + .012, y], [z + .012, y + .0022], [z - .012, y + .0022]], .0012, { x: s * .0168, bev: 0 }); }
+    tube(K, .0036, [[0, -.024, -.012], [0, -.05, -.008], [0, -.06, .012], [0, -.06, .045], [0, -.05, .066]]); tube(E, .0036, [[0, -.02, .034], [0, -.034, .036], [0, -.045, .029], [0, -.05, .024]], g, 8);
+    // Bípode
+    side(M, [[-.345, -.02], [-.285, -.02], [-.285, .004], [-.345, .004]], .05, { bev: .004 }); rod(E, .005, [-.034, -.012, -.315], [.034, -.012, -.315]);
+    for (const s of [-1, 1]) { const A = V(s * .027, -.012, -.315), B = open ? V(s * .088, -.232, -.335) : V(s * .037, -.014, -.585), at = k => A.clone().lerp(B, k).toArray(); rod(M, .0085, at(0), at(.55), .0075); rod(E, .0052, at(.5), at(.97)); rod(K, .0098, at(.5), at(.57)); rod(K, .0098, at(.04), at(.12)); const f = open ? mesh(new THREE.CylinderGeometry(.01, .019, .013, 14), R, B.x, -.2365, B.z, g) : rod(R, .0125, at(.97), at(1.03), .011); f.castShadow = true; }
+    // Cerrojo y cargador
+    const bolt = new THREE.Group(); bolt.position.set(.03, .05, .06); g.add(bolt); rod(E, .0055, [-.002, 0, 0], [.03, -.004, .004], .0048, bolt); mesh(new THREE.SphereGeometry(.0105, 14, 10), K, .036, -.005, .005, bolt); b(E, .006, .014, .03, 0, 0, 0, 0, bolt); g.userData.bolt = bolt;
+    side(M, [[-.122, -.02], [-.022, -.02], [-.018, -.128], [-.112, -.128]], .037, { p: mag, bev: .003 }); for (const z of [-.1, -.076, -.052]) side(K, [[z, -.05], [z + .011, -.05], [z + .0125, -.12], [z + .0015, -.12]], .0395, { p: mag, bev: .0016, seg: 1 }); side(R, [[-.117, -.126], [-.013, -.126], [-.012, -.137], [-.117, -.137]], .042, { p: mag, bev: .003 });
+    g.userData.muzzle = V(0, .045, -.98);
   } else {
-    // 9 mm negra: corredera biselada con estrías, ventana de expulsión, armazón de polímero con riel y cachas rugosas
-    const k0 = flat(0x141417), k1 = flat(0x222226), k2 = flat(0x3a3a41), bore = flat(0x050506), brl = flat(0x70747b, { metalness: .5 });
-    b(k1, .033, .026, .205, 0, .03, -.06); b(k1, .027, .012, .205, 0, .047, -.06); b(k2, .017, .003, .2, 0, .0535, -.06); // corredera
-    for (const s of [-1, 1]) { for (let k = 0; k < 6; k++) b(k0, .002, .024, .004, s * .0168, .031, .034 - k * .0085, .18); for (let k = 0; k < 4; k++) b(k0, .002, .02, .004, s * .0168, .031, -.125 - k * .0085, .18); } // estrías
-    b(brl, .016, .016, .042, .0095, .044, -.055); b(k0, .003, .005, .046, .0172, .034, -.055); // recámara a la vista
-    c(k2, .0095, .012, 0, .036, -.166); c(bore, .0062, .003, 0, .036, -.1732); c(k0, .0055, .008, 0, .021, -.164); // boca y guía del muelle
-    b(k0, .029, .022, .185, 0, .007, -.058); b(k0, .025, .01, .07, 0, -.007, -.115); for (let k = 0; k < 3; k++) b(bore, .0255, .004, .006, 0, -.0115, -.098 - k * .017); // armazón y riel
-    b(k0, .026, .012, .03, 0, .012, .048, -.25); b(k2, .003, .007, .03, -.0158, .011, -.02); b(k2, .003, .008, .012, -.0158, .011, .012); // cola de castor, retén y desmontaje
-    b(k0, .011, .005, .052, 0, -.036, -.032); b(k0, .011, .034, .005, 0, -.02, -.058, -.15); b(k2, .007, .024, .006, 0, -.016, -.022, .3); // guardamonte y gatillo
-    b(k0, .031, .105, .047, 0, -.045, .028, .22); for (const s of [-1, 1]) { b(k1, .003, .075, .036, s * .0155, -.045, .028, .22); for (let k = 0; k < 6; k++) b(k0, .0045, .003, .034, s * .0155, -.018 - k * .0115, .022 + k * .0026, .22); } // empuñadura
-    b(sight, .006, .012, .008, 0, .061, -.15); for (const s of [-1, 1]) b(k0, .007, .013, .01, s * .0095, .0605, .03); b(k0, .026, .004, .01, 0, .055, .03);
-    b(k1, .027, .03, .043, 0, -.105, .042, .22, mag); b(k2, .034, .009, .054, 0, -.119, .046, .22, mag); g.userData.muzzle = V(0, .036, -.18);
+    const K = mat(0x2a2c31, .5, .36), F = mat(0x1a1a1d, 0, .62), D = mat(0x050506, 0, .9), E = mat(0x6a6d74, .7, .32), B = mat(0x7c8087, .9, .28), T = mat(0x0c0c0e, 0, .92);
+    // Corredera: laterales biselados, estrías, ventana con la recámara a la vista y boca
+    const top = [[-.0162, .0185], [.0162, .0185], [.0162, .042], [.011, .0535], [-.011, .0535], [-.0162, .042]]; bar(K, top, -.1, .0425, .0016); bar(K, top, -.1645, -.1, .0016);
+    for (const s of [-1, 1]) for (const [z0, n] of [[-.002, 7], [-.15, 4]]) for (let k = 0; k < n; k++) { const z = z0 + k * .0056; side(D, [[z, .0205], [z + .0024, .0205], [z + .0052, .041], [z + .0028, .041]], .0008, { x: s * .0162, bev: 0 }); }
+    side(D, [[-.083, .034], [-.03, .034], [-.03, .0538], [-.083, .0538]], .0215, { x: .0064, bev: .0005, seg: 1 }); side(B, [[-.08, .036], [-.034, .036], [-.034, .0542], [-.08, .0542]], .0221, { x: .0066, bev: .0012, seg: 1 }); side(E, [[-.03, .034], [-.012, .034], [-.012, .0375], [-.03, .0375]], .002, { x: .0162, bev: .0005, seg: 1 }); // extractor
+    turn(E, [[.001, -.158], [.0088, -.159], [.0088, -.1695], [.0082, -.1705], [.0058, -.1705], [.0058, -.16], [.001, -.16]], 0, .037, g, 24); turn(D, [[.001, -.1606], [.0058, -.1607]], 0, .037); turn(E, [[.001, -.16], [.0048, -.161], [.0048, -.1672], [.001, -.168]], 0, .0215);
+    b(D, .03, .0012, .2, 0, .0182, -.06); b(K, .012, .0008, .18, 0, .0537, -.065); // junta y franja mate
+    // Armazón de polímero de una pieza, con el hueco del gatillo
+    side(F, [[-.155, .0178], [.046, .0178], [.058, .0135], [.062, .007], [.05, .001], [.046, -.008], [.05, -.03], [.064, -.083], [.0665, -.096], [.062, -.1], [.024, -.1], [.0195, -.094], [.016, -.07], [.006, -.046], [-.001, -.0385], [-.046, -.041], [-.06, -.039], [-.066, -.03], [-.0685, -.012], [-.074, -.0045], [-.155, -.003]], .0275, { bev: .004, seg: 3, holes: [[[-.058, -.006], [-.056, -.026], [-.048, -.0325], [-.014, -.0325], [-.003, -.026], [.0, -.014], [-.006, -.0055], [-.03, -.0045]]] });
+    for (let k = 0; k < 4; k++) side(D, [[-.147 + k * .0165, -.0036], [-.14 + k * .0165, -.0036], [-.14 + k * .0165, .0005], [-.147 + k * .0165, .0005]], .0282, { bev: 0 }); for (const s of [-1, 1]) side(D, [[-.15, .0035], [-.084, .0035], [-.084, .0052], [-.15, .0052]], .0008, { x: s * .0137, bev: 0 }); // riel
+    // Cachas punteadas, estrías al frente y detrás
+    if (!low) for (const s of [-1, 1]) for (let k = 0; k < 11; k++) for (let i = 0; i < 5; i++) { const y = -.022 - k * .0062, z = .0205 + i * .0062 - (y + .022) * .25 + (k % 2) * .0031; if (i === 4 || (k > 7 && i < 1)) continue; const q = mesh(new THREE.ConeGeometry(.0026, .0016, 4), T, s * .0141, y, z, g); q.rotation.z = s * -Math.PI / 2; }
+    for (let k = 0; k < 7; k++) b(T, .016, .0022, .0035, 0, -.03 - k * .0085, .0492 + k * .0021, .24);
+    // Mandos
+    side(E, [[-.03, .0105], [.016, .0105], [.018, .0145], [-.024, .0155]], .0022, { x: -.0146, bev: .0007, seg: 1 }); side(E, [[-.05, .0085], [-.04, .0085], [-.04, .0125], [-.05, .0125]], .0305, { bev: .0008, seg: 1 }); side(E, [[.006, -.021], [.0125, -.0215], [.013, -.0285], [.0075, -.029]], .0315, { bev: .001, seg: 1 }); if (!low) for (const [y, z] of [[.009, .03], [.0065, -.0135], [.004, .0425]]) pin(E, .0021, y, z, .0283);
+    tube(T, .0031, [[0, -.002, -.024], [0, -.012, -.0225], [0, -.021, -.027], [0, -.027, -.033]], g, 10); tube(E, .0013, [[0, -.005, -.0275], [0, -.014, -.0262], [0, -.0225, -.0305]], g, 8);
+    // Miras: alza con muesca y punto rojo
+    side(K, [[.02, .053], [.036, .053], [.036, .0575], [.024, .0575]], .0225, { bev: .0008, seg: 1 }); for (const s of [-1, 1]) side(K, [[.022, .056], [.036, .056], [.036, .0668], [.027, .0668]], .0068, { x: s * .0078, bev: .0008, seg: 1 }); side(sight, [[-.156, .053], [-.143, .053], [-.143, .0655], [-.148, .0665], [-.1515, .0655]], .0048, { bev: .0008, seg: 1 });
+    side(F, [[.0245, -.092], [.062, -.092], [.068, -.1105], [.03, -.1105]], .0225, { p: mag, bev: .002 }); side(F, [[.02, -.103], [.0715, -.103], [.074, -.1125], [.0205, -.1125]], .029, { p: mag, bev: .003 }); g.userData.muzzle = V(0, .037, -.18);
   }
   return g;
 }
-const gunGeo = {}, botGun = id => gunGeo[id] ||= bake(gunModel(id)).geometry;
+const gunGeo = {}, botGun = id => gunGeo[id] ||= bake(gunModel(id, false, true)).geometry;
 // Sombra redonda bajo cada personaje: evita recalcular todo el mapa de sombras en cada fotograma
 // Silueta aplastada contra el suelo en la dirección del sol; la plantilla evita que se sume sobre sí misma
 const castMat = new THREE.MeshBasicMaterial({ color: 0x0b0a0c, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
@@ -1089,7 +1153,7 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   if (skull) bake(maskG, [], skullMat); else if (ally) { bake(scarfH, [], scarfMat); bake(scarfB, [], scarfMat); }
   for (const q of plaid) bake(q, [], plaidMat);
   bake(head, [scarfH, maskG, ...plaid]); bake(arms, plaid); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB, ...plaid]);
-  const gun = new THREE.Mesh(botGun('ak'), painted); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
+  const gun = new THREE.Mesh(botGun('ak'), gunMat); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
   const shade = new THREE.Group(), blob = new THREE.Mesh(shadeGeo, shadeMat), flatten = new THREE.Matrix4(), dark = castMat.clone(), cast = []; shade.add(blob); scene.add(g); scene.add(shade);
   if (HD) g.traverse(o => { if (!o.isMesh) return; const q = new THREE.Mesh(o.geometry, dark); q.renderOrder = 1; q.updateMatrixWorld = () => { q.geometry = o.geometry.userData.cast || o.geometry; q.matrixWorld.multiplyMatrices(flatten, o.matrixWorld); }; q.frustumCulled = false; shade.add(q); cast.push(q); });
   return { g, up, head, arms, legs, gun, shade, blob, cast, dark, flatten };
@@ -1239,11 +1303,23 @@ const flashLight = new THREE.PointLight(0xffc070, 0, 9, 1.5); scene.add(flashLig
 const vmMat = gunMat;
 for (const id of ORDER) {
   const g = gunModel(id), sleeve = flat(HOODIE), glove = flat(SKIN[0]), front = id === 'pistol' ? [-.015, -.07, .03] : [-.01, -.02, -.28];
+  const finger = (r, ...pts) => { mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => V(...q))), 12, r, 9), glove, 0, 0, 0, g); for (const q of [pts[0], pts[pts.length - 1]]) mesh(new THREE.SphereGeometry(r, 9, 7), glove, ...q, g); };
+  const lump = (r, x, y, z, a, c, e) => mesh(new THREE.SphereGeometry(r, 14, 10), glove, x, y, z, g).scale.set(a, c, e);
+  { // mano derecha: palma tras la empuñadura, dedos que la rodean por delante y el índice en el gatillo
+    const [Z, Y] = id === 'ak' ? [.045, -.045] : id === 'sniper' ? [.09, -.068] : [.034, -.042], w = .019; lump(.03, .012, Y - .008, Z + .034, .95, 1.25, .8); lump(.024, .019, Y + .012, Z + .018, .7, 1, 1.1);
+    for (let k = 0; k < 3; k++) { const y = Y - .004 - k * .0185, z = Z + k * .0055; finger(.0092 - k * .0005, [w + .006, y, z + .022], [w + .005, y, z - .012], [.004, y - .001, z - .03], [-w, y, z - .019], [-w - .002, y + .001, z - .002]); }
+    finger(.0086, [w + .005, Y + .022, Z + .018], [w + .004, Y + .03, Z - .018], [.013, Y + .027, Z - .045]); finger(.0098, [.008, Y + .024, Z + .036], [-.012, Y + .032, Z + .026], [-w - .001, Y + .031, Z - .002], [-w, Y + .03, Z - .022]);
+  }
+  if (id === 'pistol') { // mano izquierda envolviendo a la derecha
+    lump(.028, -.026, -.05, .046, .7, 1.25, 1); for (let k = 0; k < 4; k++) { const y = -.036 - k * .0175, z = .03 + k * .005; finger(.0088 - k * .0004, [-.03, y, z + .018], [-.031, y, z - .018], [-.012, y - .001, z - .045], [.016, y, z - .036], [.03, y, z - .018]); } finger(.0092, [-.026, -.02, .046], [-.027, -.006, .018], [-.0235, -.003, -.012]);
+  } else { // mano izquierda sosteniendo por debajo
+    const Y = id === 'ak' ? -.006 : -.012, Z = id === 'ak' ? -.295 : -.255, w = id === 'ak' ? .026 : .027; lump(.034, -.004, Y - .018, Z + .01, 1.05, .62, 1.35);
+    for (let k = 0; k < 4; k++) finger(.0092 - (k === 3 ? .001 : 0), [-.01, Y - .018, Z - .032 + k * .02], [.014, Y - .016, Z - .034 + k * .02], [w + .007, Y + .004, Z - .034 + k * .019], [w + .004, Y + .027, Z - .032 + k * .018]); finger(.01, [-.014, Y - .016, Z + .034], [-w - .006, Y - .002, Z + .014], [-w - .005, Y + .02, Z - .014]);
+  }
   for (const [x, y, z, ex, ez] of [[.012, -.055, .06, .09, .4], [...front, -.17, front[2] + .36]]) {
-    mesh(new THREE.SphereGeometry(.036, 10, 8), glove, x, y, z, g).scale.set(1, 1.1, 1.3);
     const a = V(x, y, z + .02), b = V(ex, y - .17, ez), s = mesh(new THREE.CylinderGeometry(.034, .055, a.distanceTo(b), 10), sleeve, 0, 0, 0, g); s.position.copy(a).add(b).multiplyScalar(.5); s.quaternion.setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize());
   }
-  bake(g.userData.mag, [], vmMat); bake(g, [g.userData.mag, g.userData.bolt], vmMat);
+  bake(g.userData.mag, [], vmMat); if (g.userData.bolt) bake(g.userData.bolt, [], vmMat); bake(g, [g.userData.mag, g.userData.bolt], vmMat);
   g.visible = false; vm.root.add(g); vm.guns[id] = g;
 }
 
@@ -1446,7 +1522,7 @@ function chunksOf(e) { // se corta una vez por personaje y se reutiliza
       b.chunks.push({ o, part, c, r: Math.max(.05, Math.min(size.x, size.y, size.z) * .42), low: n === 2 || n === 3 || (n === 4 && plan[5] < 0), v: V(), w: V() });
     }
   });
-  const gun = new THREE.Group(); gun.add(new THREE.Mesh(b.gun.geometry, painted)); b.chunks.push({ o: gun, part: b.gun, c: V(), r: .05, gun: true, v: V(), w: V() });
+  const gun = new THREE.Group(); gun.add(new THREE.Mesh(b.gun.geometry, gunMat)); b.chunks.push({ o: gun, part: b.gun, c: V(), r: .05, gun: true, v: V(), w: V() });
   return b.chunks;
 }
 function clearGibs() { for (const q of gibs) scene.remove(q.o); gibs.length = 0; }
