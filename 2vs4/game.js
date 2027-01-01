@@ -738,7 +738,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   for (const s of [-1, 1]) { plane(earth, 480, 1000, s * (HX + 240), 0, 6, null, { d: [.35, .2, .6, .3], bump: 1.6, rough: 1 }); plane(earth, HX * 2, 440, 0, s * (HZ + 220), 6, null, { d: [.35, .2, .6, .3], bump: 1.6, rough: 1 }); }
 
   // --- Muros y losas: cajas que chocan, con la textura alineada a las coordenadas del mapa para que las piezas casen
-  const raw = [], paint = [], slabs = [], far = [[], []], white = new THREE.Color(1, 1, 1), lean = (x0, y0, z0, x1, y1, z1, tile) => {
+  const raw = [], paint = [], slabs = [], white = new THREE.Color(1, 1, 1), lean = (x0, y0, z0, x1, y1, z1, tile) => {
     const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), p = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < 24; i++) { const a = i >> 3, x = p.getX(i), y = p.getY(i), z = p.getZ(i); uv.setXY(i, (a === 0 ? z : x) / tile, (a === 1 ? z : y) / tile); } return g;
   };
@@ -844,16 +844,18 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   const poles = [-45, -27, -9, 9, 27, 45].map((z, i) => [(i % 2 ? 1 : -1) * 4.45, z + (i % 2 ? 1.5 : -1.5)]); // postes de luz pegados a las casas
   poles.forEach(([x, z], i) => { cyl(0x8f8a80, .1, .14, 7.6, x, 3.8, z, props, 10); solid(x, 0, z, .26, 7.6, .26, 'stone'); box(0x6b4a30, .1, .1, 1.5, x, 7.2, z); const s = Math.sign(x); box(0x3c4046, 1.3, .06, .06, x - s * .65, 6.9, z); box(0x24262a, .5, .1, .24, x - s * 1.3, 6.9, z); box(0xe9e4d2, .4, .03, .18, x - s * 1.3, 6.83, z); const q = poles[i + 1]; if (q) for (const e of [-.6, 0, .6]) wire(V(x, 7.27, z + e), V(q[0], 7.27, q[1] + e), rnd(.5, .9), 10); });
 
-  // --- El morro: casas apiladas detrás de la reja, solo se ven
-  const panes = [], glow = [], lit = [], tiny = (x, z, w, h, d, y, face) => { // face: [dx, dz] hacia el mapa
-    const c = Math.random() < .5 ? null : K(pick(HUES)[0]).multiplyScalar(rnd(.8, 1)); far[c ? 1 : 0].push({ g: lean(x - w / 2, 0, z - d / 2, x + w / 2, y + h, z + d / 2, c ? 3 : 2), c: c || white });
-    for (let k = 0; k < 2; k++) for (const e of [-.26, .26]) { if (Math.random() < .25) continue; const Y = y + h - 1.4 - k * 2.7, px = face[0] ? x + face[0] * (w / 2 + .02) : x + e * w, pz = face[0] ? z + e * d : z + face[1] * (d / 2 + .02); if (Y < .8) continue; panes.push({ g: new THREE.BoxGeometry(face[0] ? .05 : .95, 1.05, face[0] ? .95 : .05).translate(px, Y, pz), c: K(pick([0x1b2026, 0x242b33, 0x3a2d22])), m: [.4, 0] }); if (Math.random() < .34) { glow.push([px + face[0] * .1, Y, pz + face[1] * .1]); lit.push({ g: new THREE.PlaneGeometry(.95, 1.05).rotateY(Math.atan2(...face)).translate(px + face[0] * .04, Y, pz + face[1] * .04), c: K(pick([0xffc46e, 0xffb050, 0xffe0a0, 0xbfd8ff])).multiplyScalar(rnd(.45, .9)) }); } }
-    if (Math.random() < .4) panes.push({ g: new THREE.CylinderGeometry(.55, .5, .9, 10).translate(x + rnd(-1, 1), y + h + .45, z + rnd(-1, 1)), c: K(0x2f6fb0), m: [.3, 0] });
-  };
-  for (const s of [-1, 1]) {
-    for (let r = 0; r < 4; r++) for (let z = -72 + r * 3; z <= 72; z += 6.6) tiny(s * (24 + r * 6.4 + rnd(-.6, .6)), z + rnd(-.8, .8), 5.6, rnd(3.4, 6.4), rnd(5, 6.5), r * 3.6, [-s, 0]);
-    for (let r = 0; r < 3; r++) for (let x = -18 + r * 2; x <= 18; x += 6.4) tiny(x + rnd(-.6, .6), s * (66 + r * 6.4), rnd(5, 6.3), rnd(3.4, 6), 5.6, r * 3.6, [0, -s]);
+  // --- El morro: detrás de la reja solo se ve, así que es una foto. morro.png y morro-noche.png traen 4 filas de casas que se
+  // repiten cada 72.6 m; cada fila va en su propio plano y al moverse conservan la profundidad
+  const hill = [[], []], strip = (r, n, ry, x, z, len, off) => { const g = new THREE.PlaneGeometry(len, 9.5), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, off + uv.getX(i) * len / 72.6, (r + .004 + uv.getY(i) * .992) / 4); hill[n].push({ g: g.rotateY(ry).translate(x, r * 3.6 + 2.15, z) }); };
+  for (let r = 0; r < 4; r++) {
+    for (const s of [-1, 1]) strip(r, s > 0 ? 0 : 1, -s * Math.PI / 2, s * (21.2 + r * 6.4), 0, 152, s * .21); // los dos lados no salen iguales
+    if (r < 3) for (const s of [-1, 1]) strip(r, s > 0 ? 1 : 0, s > 0 ? Math.PI : 0, 0, s * (63.2 + r * 6.4), 46 + r * 12.8, .37 + s * .1);
   }
+  const hills = hill.map(l => { const o = mesh(merge(l), new THREE.MeshBasicMaterial({ alphaTest: .5, toneMapped: false }), 0, 0, 0, root, false); o.visible = false; return o; });
+  const photo = { day: null, night: null, set(on) { const t = on ? photo.night : photo.day; hills.forEach((o, i) => { o.visible = !!t; if (t) { if (!o.material.map) o.material.needsUpdate = true; o.material.map = t; o.material.color.setHex((i === 0) !== on ? 0xffffff : on ? 0x8a90a8 : 0x9aa3b8); } }); } }; // un lado recibe el sol y el otro la luna
+  for (const [k, file] of [['day', 'morro.png'], ['night', 'morro-noche.png']]) fetch(file).then(q => q.ok ? q.blob() : Promise.reject()).then(b => new THREE.TextureLoader().load(URL.createObjectURL(b), t => {
+    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); photo[k] = t; URL.revokeObjectURL(t.image.src); photo.set(night.on); refresh();
+  })).catch(() => {});
   { const green = [0x6f9a4e, 0x83a85a, 0x5f8a45, 0x91b063].map(K), veg = [], crowns = [], bush = (x, y, z, r, f = .8) => { veg.push({ g: new THREE.IcosahedronGeometry(r * .62, 1).scale(1, f, 1).translate(x, y, z), c: DEEP }); crowns.push([x, y, z, r * 1.08, f, pick(green), isTouch ? 24 : 54]); };
     const tree = (x, z, k) => { veg.push({ g: new THREE.CylinderGeometry(.13 * k, .24 * k, 2.6 * k, 7).translate(x, 1.3 * k, z), c: K(0x5b4330) }); for (let i = 0; i < 4; i++) { const a = i * 1.57 + rnd(.8); bush(x + Math.cos(a) * 1.1 * k, rnd(2.7, 3.4) * k, z + Math.sin(a) * 1.1 * k, rnd(1, 1.35) * k, .72); } };
     for (const s of [-1, 1]) { for (let i = 0; i < 16; i++) bush(s * rnd(HX + 1.4, HX + 4), .3, (i / 15 - .5) * 120 + rnd(-3, 3), rnd(.6, 1.3)); for (let i = 0; i < 6; i++) tree(s * rnd(HX + 2.2, HX + 3.6), (i / 5 - .5) * 108 + rnd(-6, 6), rnd(1, 1.5)); for (let i = 0; i < 5; i++) bush((i - 2) * 7 + rnd(-2, 2), .3, s * (HZ + rnd(2, 5)), rnd(.8, 1.3)); }
@@ -864,10 +866,9 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   zones(mesh(merge(raw), bMat, 0, 0, 0), 22); zones(mesh(merge(paint), pMat, 0, 0, 0), 22); zones(mesh(merge(slabs), M.wall, 0, 0, 0), 22);
   { const m = bake(props, [], props3); m.castShadow = true; root.add(props); zones(m, 22); zones(mesh(merge(steel), props3, 0, 0, 0), 22); }
   { const o = mesh(merge(flags), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, 0, 0); o.castShadow = true; }
-  [[far[0], bMat], [far[1], pMat], [panes, props3]].forEach(([l, m]) => { const o = mesh(merge(l), m, 0, 0, 0); o.castShadow = o.receiveShadow = false; zones(o, 30); });
 
   const flatPosts = posts.filter(p => p.y < 7), spot = () => pick(flatPosts).clone();
-  MAPS.brasil = addMap({ name: 'Brasil', street: true, tall: true, ao, posts: flatPosts, poles, bulbs, glow, lit: merge(lit), soil: ['#6f6a60', '#15161c'], // tall: se camina en varios pisos
+  MAPS.brasil = addMap({ name: 'Brasil', street: true, tall: true, ao, posts: flatPosts, poles, bulbs, photo, soil: ['#6f6a60', '#15161c'], // tall: se camina en varios pisos
     sun: 62, orbit: [14, 17, 50], shot: [2.6, 7.6, 41, -1.6, 2.2, 8],
     ground: () => 'stone', lanes: [-14, -2.4, 2.4, 14], cols: [-14, -2.4, 2.4, 14], mid: x => x, push: s => V(rnd(-12, 12), 0, -s * 51), roam: () => Math.random() < .5 ? spot() : V(pick([-14, -2.4, 0, 2.4, 14]), 0, rnd(-51, 51)) });
 }
@@ -967,10 +968,10 @@ const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
     L.push({ x: -3, y: 1.1, z: 0, r: 5, I: 16, c: 0xff5a1c, s: 0, ember: true }, { x: 1, y: 1, z: 0, r: 3.5, c: 0xff5a1c, s: 0 });
     dress(MAPS.carretera, L, f);
   }
-  { // Brasil: postes de luz, un foco por cuarto y ventanas encendidas en el morro
+  { // Brasil: postes de luz, y un foco por cuarto
     const m = MAPS.brasil, L = m.poles.map(([x, z]) => ({ x: x - Math.sign(x) * 1.3, y: 6.78, z, r: 7.5, I: 80, c: WARM }));
-    for (const [x, y, z] of m.bulbs) L.push({ x, y, z, r: y < 3 ? 3.4 : 0, I: 15, c: 0xffd08a, s: 0 }); for (const [x, y, z] of m.glow) L.push({ x, y, z, c: 0xffc46e, s: 0 });
-    dress(m, L, new THREE.Group()); mesh(m.lit, new THREE.MeshBasicMaterial({ vertexColors: true }), 0, 0, 0, m.night, false);
+    for (const [x, y, z] of m.bulbs) L.push({ x, y, z, r: y < 3 ? 3.4 : 0, I: 15, c: 0xffd08a, s: 0 });
+    dress(m, L, new THREE.Group());
   }
   night.make = () => { // cielo de noche, se dibuja la primera vez que hace falta
     const c = document.createElement('canvas'), W = c.width = 16, H = c.height = 512, g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, H * .54); q.addColorStop(0, '#040818'); q.addColorStop(.6, '#0b1636'); q.addColorStop(1, '#22335f'); g.fillStyle = q; g.fillRect(0, 0, W, H);
@@ -1002,7 +1003,7 @@ function setNight(on) {
   sun.color.setHex(on ? 0xa9c1ff : 0xffe9cc); sun.intensity = on ? lit ? 1.15 : 2.1 : HD ? 3.7 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
   scene.fog.color.setHex(on ? 0x18264c : 0xa9cdea); scene.fog.near = on ? 60 : 45; scene.fog.far = on ? 230 : 250; vmSky.intensity = (on ? .8 : 2.2) * (HD ? .5 : 1); vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffe4c8);
   { const L = sun.position, kx = L.x / L.y, kz = L.z / L.y, Y = .012; spikeShade.matrix.set(1, -kx, 0, kx * Y, 0, 0, 0, Y, 0, -kz, 1, kz * Y, 0, 0, 0, 1); spikeShade.matrixWorldNeedsUpdate = true; spikeShade.material.opacity = on ? .4 : .55; }
-  for (const k in MAPS) if (MAPS[k].night) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on && cur.lamps.length > 0; s.l.intensity = 0; s.lamp = null; s.k = 0; } dirty = 2;
+  MAPS.brasil.photo.set(on); for (const k in MAPS) if (MAPS[k].night) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on && cur.lamps.length > 0; s.l.intensity = 0; s.lamp = null; s.k = 0; } dirty = 2;
 }
 const turnNight = () => { night.next = !night.next; setNight(!night.next); }; // día, noche, día, noche… next: si toca noche en la próxima ronda
 function moveNight(dt) {
