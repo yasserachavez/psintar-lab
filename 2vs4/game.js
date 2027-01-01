@@ -217,6 +217,12 @@ function tiled(w, h, d, tile) {
   for (let i = 0; i < 24; i++) { const [a, b] = s[i >> 2]; uv.setXY(i, uv.getX(i) * a / tile, uv.getY(i) * b / tile); }
   return g;
 }
+// Muros y losas dibujados antes que nada y sin color: lo que queda detrás ya no calcula su material. Van un pelo más atrás para no pelear con los de verdad
+const frontMat = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+function front(list) {
+  const pos = [], idx = []; for (const { g } of list) { const v = pos.length / 3, P = g.attributes.position.array, x = g.index?.array; for (const a of P) pos.push(a); for (let i = 0, n = x ? x.length : P.length / 3; i < n; i++) idx.push((x ? x[i] : i) + v); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const m = mesh(g, frontMat, 0, 0, 0, root, false); m.renderOrder = -5; return m;
+}
 // Une varias geometrías en una sola: un dibujado en lugar de decenas
 function merge(list) {
   let N = 0, I = 0; for (const { g } of list) { const n = g.attributes.position.count; N += n; I += g.index ? g.index.count : n; }
@@ -257,13 +263,13 @@ function bake(group, keep = [], mat = painted) {
     }
   })(group, new THREE.Matrix4());
   for (const k of [...group.children]) if (!keep.includes(k)) group.remove(k);
-  const big = []; let at = 0; const S = V(); // solo las piezas grandes: bastan para la silueta de la sombra
-  for (const { g } of list) { g.computeBoundingBox(); const n = g.index ? g.index.count : g.attributes.position.count; if (g.boundingBox.getSize(S).length() > .13) big.push([at, n]); at += n; }
-  const out = new THREE.Mesh(merge(list), mat); { const g = out.geometry, q = new THREE.BufferGeometry(), x = g.index.array, l = []; for (const [a, n] of big) for (let i = a; i < a + n; i++) l.push(x[i]); q.setAttribute('position', g.attributes.position); q.setIndex(l); g.userData.cast = l.length ? q : null; } out.receiveShadow = mat === painted || mat === props3; group.add(out); return out;
+  const big = [], bits = []; let at = 0; const S = V(); // solo las piezas grandes: bastan para la silueta de la sombra
+  for (const { g } of list) { g.computeBoundingBox(); const n = g.index ? g.index.count : g.attributes.position.count; const z = g.boundingBox.getSize(S).length(); bits.push([at, n, z]); if (z > .13) big.push([at, n]); at += n; }
+  const out = new THREE.Mesh(merge(list), mat); { const g = out.geometry, q = new THREE.BufferGeometry(), x = g.index.array, l = []; for (const [a, n] of big) for (let i = a; i < a + n; i++) l.push(x[i]); q.setAttribute('position', g.attributes.position); q.setIndex(l); g.userData.cast = l.length ? q : null; g.userData.bits = bits; } out.receiveShadow = mat === painted || mat === props3; group.add(out); return out;
 }
 const world = new Map(); // material -> cajas pendientes de unir
 function block(x, y, z, w, h, d, mat, tile, kind = 'stone') {
-  solid(x, y, z, w, h, d, kind);
+  solid(x, y, z, w, h, d, kind).wall = mat === M.wall;
   if (!world.has(mat)) world.set(mat, []);
   world.get(mat).push({ g: tiled(w, h, d, tile).translate(x, y + h / 2, z) });
 }
@@ -353,6 +359,7 @@ for (const s of [-1, 1]) {
   const m = mesh(new THREE.PlaneGeometry(8, 4.2), surf({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), HX - .01, 2.1, 0, root, false); m.rotation.y = -Math.PI / 2;
 }
 
+if (world.get(M.wall)) front(world.get(M.wall));
 for (const [mat, list] of world) zones(mesh(merge(list), mat, 0, 0, 0), 20);
 
 let bagGeo;
@@ -745,7 +752,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   };
   const put = (c, ax, a0, a1, y0, y1, z0, z1, kind = 'stone') => { // c: null ladrillo, 'slab' concreto o un color; ax: 1 o -1 refleja en x
     const x0 = Math.min(a0 * ax, a1 * ax), x1 = Math.max(a0 * ax, a1 * ax); [z0, z1] = [Math.min(z0, z1), Math.max(z0, z1)]; if (x1 - x0 < .01 || y1 - y0 < .01 || z1 - z0 < .01) return;
-    solids.push({ x0, x1, y0, y1, z0, z1, kind }); (c === 'slab' ? slabs : c ? paint : raw).push({ g: lean(x0, y0, z0, x1, y1, z1, c === 'slab' ? 3.7 : c ? 3.4 : 1.7), c: c === 'slab' ? undefined : c || white });
+    solids.push({ x0, x1, y0, y1, z0, z1, kind, wall: true }); (c === 'slab' ? slabs : c ? paint : raw).push({ g: lean(x0, y0, z0, x1, y1, z1, c === 'slab' ? 3.7 : c ? 3.4 : 1.7), c: c === 'slab' ? undefined : c || white });
   };
   const fence = (s, a0, a1, y0, y1, z0, z1) => solids.push({ x0: Math.min(a0 * s, a1 * s), x1: Math.max(a0 * s, a1 * s), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1), kind: 'gap' }); // para a las personas, no a las balas
   const BAR = 0x3c4046, steel = [], rod = (w, h, d, x, y, z, c = BAR) => steel.push({ g: new THREE.BoxGeometry(w, h, d).translate(x, y, z), c: C(c).color, m: [.5, .55] });
@@ -906,7 +913,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   // --- Todo a pocas mallas, repartidas en zonas
   mesh(merge(hulls), surf({ map: livery }, { d: [.9, .1, .3, .12], grime: .2, rough: .62 }), 0, 0, 0); bake(rides, [], twin(gunMat)).castShadow = true; root.add(rides); zones(rides.children[0], 60);
   const bMat = surf({ map: brick, vertexColors: true }, { d: [.8, .16, .3, .2], grime: .5, bump: 2.2, rough: .95 }), pMat = surf({ map: plaster, vertexColors: true }, { d: [.7, .14, .26, .16], grime: .55, bump: 1.4, rough: .9 }); bMat.shadowSide = pMat.shadowSide = THREE.DoubleSide;
-  zones(mesh(merge(raw), bMat, 0, 0, 0), 22); zones(mesh(merge(paint), pMat, 0, 0, 0), 22); zones(mesh(merge(slabs), M.wall, 0, 0, 0), 22);
+  front([...raw, ...paint, ...slabs]); zones(mesh(merge(raw), bMat, 0, 0, 0), 22); zones(mesh(merge(paint), pMat, 0, 0, 0), 22); zones(mesh(merge(slabs), M.wall, 0, 0, 0), 22);
   { const m = bake(props, [], props3); m.castShadow = true; root.add(props); zones(m, 22); zones(mesh(merge(steel), props3, 0, 0, 0), 22); }
   { const o = mesh(merge(flags), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, 0, 0); o.castShadow = true; }
 
@@ -1259,7 +1266,18 @@ function gunModel(id, open = false, low = false) { // open: bípode desplegado, 
   }
   return g;
 }
-const gunGeo = {}, botGun = id => gunGeo[id] ||= bake(gunModel(id, false, true)).geometry;
+// Detalle según el tamaño en pantalla: a lo lejos se saltan las piezas que no llegan a un pixel. El índice guarda la versión completa y, detrás, las recortadas
+function trim(g) {
+  const { bits } = g.userData; if (!bits || g.userData.cuts) return g; const x = g.index.array, l = Array.from(x), cuts = [[0, 0, x.length]];
+  for (const z of [.02, .035, .06, .1]) { const at = l.length; for (const [a, n, d] of bits) if (d >= z) for (let i = a; i < a + n; i++) l.push(x[i]); const n = l.length - at; if (n && n < cuts[cuts.length - 1][2] * .93) cuts.push([z, at, n]); else l.length = at; }
+  g.setIndex(new THREE.BufferAttribute(new x.constructor(l), 1)); g.userData.cuts = cuts; g.setDrawRange(0, x.length); return g;
+}
+const trimEye = V(), trimAt = V();
+function trimmed(r, s, cam) { // se elige al dibujar; sirve para cualquier cámara, también con la mira
+  const { cuts } = this.geometry.userData; if (!cuts) return; const px = .7 * trimEye.setFromMatrixPosition(cam.matrixWorld).distanceTo(trimAt.setFromMatrixPosition(this.matrixWorld)) / (cam.projectionMatrix.elements[5] * r.domElement.height * .5); // metros que miden siete décimas de pixel
+  let c = cuts[0]; for (const q of cuts) if (q[0] <= px) c = q; this.geometry.setDrawRange(c[1], c[2]);
+}
+const gunGeo = {}, botGun = id => gunGeo[id] ||= trim(bake(gunModel(id, false, true)).geometry);
 // Sombra redonda bajo cada personaje: evita recalcular todo el mapa de sombras en cada fotograma
 // Silueta aplastada contra el suelo en la dirección del sol; la plantilla evita que se sume sobre sí misma
 const castMat = new THREE.MeshBasicMaterial({ forceSinglePass: true, color: 0x0b0a0c, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
@@ -1502,6 +1520,7 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   for (const q of plaid) bake(q, [], bare ? inkMat(tone) : plaidMat);
   bake(head, [scarfH, maskG, ...plaid]); bake(arms, plaid); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB, ...plaid]);
   const gun = new THREE.Mesh(botGun('ak'), gunMat); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
+  for (const o of [head, arms, ...legs, up]) for (const k of o.children) if (k.isMesh && k.material === painted) { trim(k.geometry); k.onBeforeRender = trimmed; } gun.onBeforeRender = trimmed;
   const shade = new THREE.Group(), blob = new THREE.Mesh(shadeGeo, shadeMat), flatten = new THREE.Matrix4(), dark = castMat.clone(), cast = []; shade.add(blob); scene.add(g); scene.add(shade);
   if (HD) g.traverse(o => { if (!o.isMesh) return; const q = new THREE.Mesh(o.geometry, dark); q.renderOrder = 1; q.updateMatrixWorld = () => { q.geometry = o.geometry.userData.cast || o.geometry; q.matrixWorld.multiplyMatrices(flatten, o.matrixWorld); }; q.frustumCulled = false; shade.add(q); cast.push(q); });
   return { g, up, head, arms, legs, gun, shade, blob, cast, dark, flatten };
@@ -1866,8 +1885,13 @@ function tryFire(e) {
 let flashT = 0, hurtA = 0, hitA = 0, dirA = 0, dirSrc = V();
 // ---------- Impacto de Barrett: el cuerpo se parte en trozos que vuelan, rebotan y quedan en el suelo hasta la ronda siguiente
 const MEAT = new THREE.Color(0x6e0508), gibs = [];
-function chunksOf(e) { // se corta una vez por personaje y se reutiliza
-  const b = e.body; if (b.chunks) return b.chunks; b.chunks = [];
+// Se corta una vez por personaje y se reutiliza. Se prepara a ratos, sin pasar de un par de milisegundos por cuadro; si hace falta antes, se termina de golpe
+function chunksOf(e, ms = Infinity) {
+  const b = e.body, t = performance.now(); if (b.chunks) return b.chunks; b.cutting ||= cutUp(b); while (!b.cutting.next().done) if (performance.now() - t > ms) return null;
+  b.cutting = null; return b.chunks;
+}
+function* cutUp(b) {
+  const out = [];
   const cut = (tris, ax, at, s) => { // recorta los triángulos contra un plano, dejando el lado s
     const out = []; for (const t of tris) {
       const q = []; for (let i = 0; i < 3; i++) { const a = t[i], c = t[(i + 1) % 3], da = (a[ax] - at) * s, dc = (c[ax] - at) * s; if (da >= 0) q.push(a); if (da >= 0 !== dc >= 0) { const k = da / (da - dc); q.push(a.map((v, j) => v + (c[j] - v) * k)); } }
@@ -1875,17 +1899,18 @@ function chunksOf(e) { // se corta una vez por personaje y se reutiliza
     } return out;
   };
   const parts = [b.head, b.arms, ...b.legs, b.up], plans = [[[]], [[0, 0, 1, 2, -.2, 1], [0, 0, 1, 2, -.2, -1], [0, 0, -1, 2, -.2, 1], [0, 0, -1, 2, -.2, -1]], [[1, -.4, 1], [1, -.4, -1]], [[1, -.4, 1], [1, -.4, -1]], [[0, 0, 1, 1, .3, 1], [0, 0, 1, 1, .3, -1], [0, 0, -1, 1, .3, 1], [0, 0, -1, 1, .3, -1]]];
-  parts.forEach((part, n) => {
-    const mats = new Map(), inv = (part.updateMatrixWorld(true), part.matrixWorld.clone().invert());
+  for (const [n, part] of parts.entries()) {
+    yield; const mats = new Map(), inv = (part.updateMatrixWorld(true), part.matrixWorld.clone().invert());
     (function walk(o) { for (const k of o.children) {
       if (parts.includes(k) || k === b.gun) continue;
       if (k.isMesh) {
-        const g = k.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, m = inv.clone().multiply(k.matrixWorld), nm = new THREE.Matrix3().getNormalMatrix(m), v = V(), w = V(), I = g.index, L = I ? I.count : P.count, T = mats.get(k.material) || [];
+        const g = k.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, m = inv.clone().multiply(k.matrixWorld), nm = new THREE.Matrix3().getNormalMatrix(m), v = V(), w = V(), I = g.index, L = g.userData.cuts ? g.userData.cuts[0][2] : I ? I.count : P.count, T = mats.get(k.material) || [];
         for (let i = 0; i < L; i += 3) T.push([0, 1, 2].map(j => { const q = I ? I.getX(i + j) : i + j; v.fromBufferAttribute(P, q).applyMatrix4(m); w.fromBufferAttribute(N, q).applyMatrix3(nm); return [v.x, v.y, v.z, w.x, w.y, w.z, U ? U.getX(q) : 0, U ? U.getY(q) : 0, C ? C.getX(q) : 1, C ? C.getY(q) : 1, C ? C.getZ(q) : 1]; }));
         mats.set(k.material, T);
       } walk(k);
     } })(part);
     for (const plan of plans[n]) {
+      yield;
       const sets = [...mats].map(([m, t]) => { for (let i = 0; i < plan.length; i += 3) t = cut(t, plan[i], plan[i + 1], plan[i + 2]); return [m, t]; }).filter(q => q[1].length); if (!sets.length) continue;
       const box = new THREE.Box3(), v = V(); for (const [, t] of sets) for (const q of t) for (const a of q) box.expandByPoint(v.set(a[0], a[1], a[2]));
       const c = box.getCenter(V()), size = box.getSize(V()), o = new THREE.Group(), k = [.45, .5, .74, .74, .52][n];
@@ -1896,11 +1921,11 @@ function chunksOf(e) { // se corta una vez por personaje y se reutiliza
         const g = new THREE.BufferGeometry(), f = t.flat(), F = (name, a, l) => g.setAttribute(name, new THREE.Float32BufferAttribute(f.flatMap(q => q.slice(a, a + l)), l)); F('position', 0, 3); F('normal', 3, 3); F('uv', 6, 2); if (m === painted) F('color', 8, 3);
         o.add(new THREE.Mesh(g.translate(-c.x, -c.y, -c.z), m));
       }
-      b.chunks.push({ o, part, c, r: Math.max(.05, Math.min(size.x, size.y, size.z) * .42), low: n === 2 || n === 3 || (n === 4 && plan[5] < 0), v: V(), w: V() });
+      out.push({ o, part, c, r: Math.max(.05, Math.min(size.x, size.y, size.z) * .42), low: n === 2 || n === 3 || (n === 4 && plan[5] < 0), v: V(), w: V() });
     }
-  });
-  const gun = new THREE.Group(); gun.add(new THREE.Mesh(b.gun.geometry, gunMat)); b.chunks.push({ o: gun, part: b.gun, c: V(), r: .05, gun: true, v: V(), w: V() });
-  return b.chunks;
+  }
+  const gun = new THREE.Group(); gun.add(new THREE.Mesh(b.gun.geometry, gunMat)); gun.children[0].onBeforeRender = trimmed; out.push({ o: gun, part: b.gun, c: V(), r: .05, gun: true, v: V(), w: V() });
+  b.chunks = out;
 }
 function clearGibs() { for (const q of gibs) scene.remove(q.o); gibs.length = 0; }
 function burst(e, dir) {
@@ -1924,7 +1949,7 @@ function stepGibs(dt) {
     const a = q.w.length(); if (a > .01) q.o.quaternion.premultiply(spinQ.setFromAxisAngle(spinA.copy(q.w).divideScalar(a), a * dt));
   }
 }
-let gibWait = .5; const spinQ = new THREE.Quaternion(), spinA = V();
+const spinQ = new THREE.Quaternion(), spinA = V();
 function hurt(v, by, dmg, hs, at, dir) {
   if (phase !== 'live') return;
   v.hp -= Math.round(dmg);
@@ -2113,7 +2138,7 @@ function step(dt) {
     if (mine) continue; // el Barrett con apuntado automático ya decidió si dispara
     if (input.fire && (w.auto || input.trigger)) { if (now >= e.next) { tryFire(e); input.trigger = false; if (w.scope) unscope = .12; } } else if (!input.fire) e.shots = 0;
   }
-  if (phase === 'ready' && (gibWait -= dt) <= 0) { gibWait = .2; const e = ents.find(q => !q.body.chunks); if (e) chunksOf(e); } // los cortes se calculan antes de empezar, de uno en uno
+  
   lastStand(dt); stepNade(dt); stepGibs(dt);
 }
 let unscope = 0, held = 0, relax = 0; // held: la mira la abrió el botón de disparo
@@ -2349,7 +2374,27 @@ const home = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(26, 1,
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) home.t = home.end;
 }
 let lens = false; // con la mira puesta solo se ve un círculo: lo demás queda bajo el negro de #scope y no se dibuja
+// Personajes tapados: si un solo muro corta la vista hacia todas las esquinas de su caja, lo tapa entero y no hace falta dibujarlo
+const hidden = [], veil = Array.from({ length: 16 }, () => V());
+function walled(n) {
+  const o = camera.position, e = .03;
+  for (const b of cur.walls ||= cur.solids.filter(q => q.wall)) {
+    let i = 0; for (; i < n; i++) { const p = veil[i]; let a = 0, z = 1; for (const k of AXES) { const lo = b[k + '0'] + e, hi = b[k + '1'] - e, d = p[k] - o[k]; if (Math.abs(d) < 1e-7) { if (o[k] <= lo || o[k] >= hi) { z = -1; break; } continue; } let u = (lo - o[k]) / d, v = (hi - o[k]) / d; if (u > v) { const t = u; u = v; v = t; } if (u > a) a = u; if (v < z) z = v; if (a >= z) break; } if (a >= z) break; }
+    if (i === n) return true;
+  } return false;
+}
+const AXES = ['x', 'y', 'z'];
+function veilBox(x, y, z, w, h, at) { for (let i = 0; i < 8; i++) veil[at + i].set(x + (i & 1 ? w : -w), y + (i & 2 ? h : 0), z + (i & 4 ? w : -w)); }
+function hideWalled() {
+  for (const e of ents) {
+    const b = e.body, p = e.pos; if (!b.g.visible) continue; const up = e.alive && !e.prone, w = up ? .8 : 2.3;
+    veilBox(p.x, p.y - .15, p.z, w, up ? 2.55 : 1.6, 0); if (up) { const d = dirFrom(e.yaw, e.pitch); veilBox(p.x + d.x * 1.7, p.y + .75 + d.y * 1.7, p.z + d.z * 1.7, .4, 1.2, 8); } // cuerpo y punta del arma
+    if (!walled(up ? 16 : 8)) continue; b.g.visible = false; hidden.push(b.g);
+    if (b.shade.visible) { const n = up ? 16 : 8; for (let i = 0; i < n; i++) if (veil[i].y > p.y + .3) { if (b.cast.length) veil[i].applyMatrix4(b.flatten); else veil[i].y = p.y; } if (walled(n)) { b.shade.visible = false; hidden.push(b.shade); } }
+  }
+}
 function drawMap(hand = false) { // hand: con el arma en mano
+  hideWalled();
   if (!baked) { baked = true; renderer.shadowMap.needsUpdate = true; }
   if (lens) { const w = innerWidth, h = innerHeight, r = Math.ceil(Math.min(w, h) * .416) + 2; renderer.setScissor(w / 2 - r, h / 2 - r, r * 2, r * 2); renderer.setScissorTest(true); }
   renderer.clear();
@@ -2358,6 +2403,7 @@ function drawMap(hand = false) { // hand: con el arma en mano
     else { gl.depthRange(0, .02); renderer.render(vmScene, vmCam); gl.depthRange(.02, 1); renderer.render(scene, camera); gl.depthRange(0, 1); }
   } else renderer.render(scene, camera);
   if (lens) renderer.setScissorTest(false);
+  for (const q of hidden) q.visible = true; hidden.length = 0;
 }
 // Miniaturas de las tarjetas: una vista real de cada mapa
 function thumbs() {
@@ -2440,7 +2486,7 @@ function frame(t) {
   if (idle && raw < .03 && !dirty) return; // el fondo del menú va a 30 fps
   last = t; if (!playing && !idle && !dirty) return; // en pausa no se dibuja
   const dt = Math.min(.1, raw); if (dirty) dirty--;
-  if (playing) { adapt(raw); const n = Math.max(1, Math.ceil(dt * 60 - .1)); for (let i = 0; i < n; i++) step(dt / n); if (unscope > 0 && (unscope -= dt) <= 0) zoom = 0; for (const e of ents) animate(e, dt); overlay(dt); updateFx(dt); }
+  if (playing) { adapt(raw); const n = Math.max(1, Math.ceil(dt * 60 - .1)); for (let i = 0; i < n; i++) step(dt / n); if (unscope > 0 && (unscope -= dt) <= 0) zoom = 0; for (const e of ents) animate(e, dt); { const e = ents.find(q => q.bot && !q.body.chunks); if (e) chunksOf(e, 2); } overlay(dt); updateFx(dt); }
   flashLight.intensity *= Math.exp(-dt * 40); view(dt); moveNight(dt);
   drawMap(vm.root.visible);
 }
