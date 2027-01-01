@@ -494,7 +494,6 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   [-46, -27, -9.5, 11, 28].forEach((z, k) => { const x = k % 2 ? 11.4 : 10.7; stand(1, x, z, k); stand(-1, x, -z, k + 5); });
 
   // Vehículos parados: dan cobertura en la recta. Todos miran a lo largo de z
-  const wheels = (g, w, zs, r = .36) => { for (const z of zs) for (const s of [-1, 1]) { const a = cyl(0x1d1d20, r, r, .24, s * w, r, z, g, 14), b = cyl(0xb4bac0, r * .5, r * .5, .25, s * w, r, z, g, 10); a.rotation.z = b.rotation.z = Math.PI / 2; } };
   // Perfil lateral (z, y) extruido a lo ancho; arches: huecos de las ruedas [z, altura del eje, radio]
   const side = (g, c, pts, w, x = 0, arches = [], bev = .035) => {
     const s = new THREE.Shape(), y0 = pts[0][1]; s.moveTo(...pts[0]);
@@ -579,18 +578,13 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     const mg = new THREE.Group(); mg.position.set(0, 2.72, .5); mg.rotation.x = .36; g.add(mg); box(K, .13, .16, .7, 0, 0, .1, mg); box(E, .2, .2, .26, -.17, -.02, .1, mg); for (const [a, l, z] of [[.03, 1.3, -.85], [.045, .5, -.45], [.045, .12, -1.5]]) cyl(K, a, a, l, 0, .02, z, mg, 10).rotation.x = Math.PI / 2; box(ST, .02, .06, .02, 0, .1, -1.4, mg);
   };
   const car = (type, x, z, c, turn, across = false) => { // across: atravesado en la carretera
-    const g = new THREE.Group(), gl = 0x26323e, f = turn ? -1 : 1; g.position.set(x, 0, z); g.rotation.y = across ? (turn ? -1 : 1) * Math.PI / 2 : turn ? Math.PI : 0; props.add(g);
+    const g = new THREE.Group(), f = turn ? -1 : 1; g.position.set(x, 0, z); g.rotation.y = across ? (turn ? -1 : 1) * Math.PI / 2 : turn ? Math.PI : 0; props.add(g);
     if (type === 'mamba') { mamba(g, c); solid(x - .7, 0, z, 4.35, 2.26, 2.04, 'metal'); solid(x + 2.2, 0, z, 1.5, 1.36, 2.04, 'metal'); solid(x - .8, 2.26, z, 1.05, .5, 1.05, 'metal'); return; } // siempre atravesado, con el cofre hacia +x
     if (type === 'troca') { truck(g, c); solid(x, 0, z, 2.08, 1.36, 5.9, 'metal'); solid(x, 0, z + .1 * f, 1.8, 2, 1.8, 'metal'); return; }
     if (type === 'deportivo') { sport(g, c); solid(x, 0, z, 1.9, .95, 4.7, 'metal'); solid(x, 0, z + .5 * f, 1.5, 1.34, 1.7, 'metal'); return; }
-    if (type === 'combi') {
-      box(c, 1.86, .7, 4.6, 0, .75, 0, g); box(0xf3f1ea, 1.82, .85, 4.45, 0, 1.5, .04, g); box(gl, 1.86, .46, 3.7, 0, 1.55, .15, g); box(gl, 1.5, .5, 4.5, 0, 1.55, 0, g); box(0xf3f1ea, 1.7, .1, 4.2, 0, 1.97, .05, g); wheels(g, .84, [-1.45, 1.4]); solid(x, 0, z, 1.9, 2.02, 4.6, 'metal');
-    } else {
-      box(c, 1.76, .5, 4.3, 0, .62, 0, g); box(c, 1.5, .5, 2, 0, 1.1, .2, g); box(gl, 1.54, .34, 1.7, 0, 1.12, .2, g); box(gl, 1.32, .36, 2.04, 0, 1.12, .2, g); wheels(g, .8, [-1.35, 1.35], .33); solid(x, 0, z, 1.8, .9, 4.3, 'metal'); solid(x, 0, z + .2 * f, 1.54, 1.36, 2.04, 'metal');
-    }
-    const n = type === 'combi' ? 2.3 : 2.15; for (const s of [-1, 1]) { box(0xfff3c8, .3, .16, .04, s * .62, .72, -n, g); box(0xc0241c, .26, .16, .04, s * .66, .72, n, g); } for (const s of [-1, 1]) box(0x8b9198, 1.8, .14, .1, 0, .43, s * n, g);
   };
-  for (const s of [-1, 1]) { const t = s < 0; car('troca', 3 * s, 15 * s, t ? 0xf2f2ef : 0x17181c, t); car('combi', -2.9 * s, 27 * s, t ? 0x2f8f7a : 0xd98a1f, !t); car(t ? 'sedan' : 'deportivo', 2.7 * s, 40 * s, t ? 0xe6e6e2 : 0xc4141c, t); }
+  for (const s of [-1, 1]) { const t = s < 0; car('troca', 3 * s, 15 * s, t ? 0xf2f2ef : 0x17181c, t); }
+  car('deportivo', 2.7, 40, 0xc4141c, false);
   car('mamba', 1.85, 50.4, 0x1e2024, true, true); // barrera en la salida de los Aliados: tapa los tiros del jefe
   { // Tráiler atravesado en el centro: la caja calcinada es una barrera baja. Se dispara por encima, pero no se puede saltar
     const BURNT = [0x1a1918, 0x242120, 0x2f2a27, 0x3a2f29, 0x5e3521, 0x74432a], ash = 0x6d6965, soot = () => pick(BURNT), TOP = 1.25;
