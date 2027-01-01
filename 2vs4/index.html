@@ -53,7 +53,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;text-align:right
 #maps{width:min(clamp(190px,25vw,330px),calc((100vh - 100px)*.59))}
 #maps h2{font-size:16px;margin:0 0 8px}
 .map{position:relative;display:block;width:100%;padding:0;background:#000;color:#fff;overflow:hidden}.map+.map{margin-top:10px}
-.map canvas{display:block;width:100%;aspect-ratio:16/9;background:#e6e6e6}
+.map img{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#e6e6e6}
 .map span{position:absolute;left:0;bottom:0;padding:5px 14px 6px;background:#000}.map:hover span{background:#fff;color:#000}.map b{font-size:22px;line-height:1.1}
 #setup{background:#fff;min-height:100%;width:min(520px,100%);display:flex;padding:20px clamp(18px,4vw,56px)}
 #card{margin:auto 0;width:100%}
@@ -116,7 +116,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
 <main id="menu">
 <section id="home">
   <h1 class="sr">2vs4</h1>
-  <div id="maps"><h2>Elige un mapa</h2><button class="map" id="gaza"><canvas width="640" height="360"></canvas><span><b>Gaza</b></span></button><button class="map" id="carretera"><canvas width="640" height="360"></canvas><span><b>México</b></span></button><button class="map" id="brasil"><canvas width="640" height="360"></canvas><span><b>Brasil</b></span></button></div>
+  <div id="maps"><h2>Elige un mapa</h2><button class="map" id="gaza"><img width="640" height="360" alt=""><span><b>Gaza</b></span></button><button class="map" id="carretera"><img width="640" height="360" alt=""><span><b>México</b></span></button><button class="map" id="brasil"><img width="640" height="360" alt=""><span><b>Brasil</b></span></button></div>
 </section>
 <section id="setup" hidden><div id="card">
   <h1 id="title">Gaza</h1>

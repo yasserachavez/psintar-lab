@@ -44,10 +44,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.autoClear = false;
 const scene = new THREE.Scene(), vmScene = new THREE.Scene(); // el mundo y el arma en mano
-let dirty = 0, stale = true; // fotogramas por dibujar aunque el juego esté en pausa; miniaturas por rehacer
-const refresh = () => { dirty = 2; stale = true; };
+let dirty = 0; // fotogramas por dibujar aunque el juego esté en pausa
+const refresh = () => { dirty = 2; };
 scene.fog = new THREE.Fog(0xa9cdea, 45, 330);
-let daySky; const night = { on: false, next: false };
+let daySky; const night = { on: false, next: false, dress: {} };
 const camera = new THREE.PerspectiveCamera(75, 1, .05, 600);
 camera.rotation.order = 'YXZ';
 const SUN = V(-.62, .42, .5).normalize();
@@ -206,7 +206,7 @@ M.dark = flat(0x232326); M.metal = flat(0x4a4a50, { metalness: .5, roughness: .4
 
 // Cajas del mundo: lo visible y lo que choca
 let solids = [], root = new THREE.Group(); scene.add(root); // del mapa que se construye o se juega
-const MAPS = {}, addMap = o => ({ root, solids, HX, HZ, ...o });
+const MAPS = {}, BUILD = {}, addMap = o => ({ root, solids, HX, HZ, ...o });
 const solid = (x, y, z, w, h, d, kind) => { const b = { x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2, kind }; solids.push(b); return b; };
 function mesh(geo, mat, x, y, z, parent = root, shadow = true) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = shadow; parent.add(m); return m;
@@ -229,7 +229,7 @@ function merge(list) {
   const A = k => new Float32Array(N * k), pos = A(3), nor = A(3), uv = A(2), col = list[0].c && A(3), rm = list[0].m && A(2), idx = new (N > 65535 ? Uint32Array : Uint16Array)(I); let v = 0, i = 0;
   for (const { g, c, m } of list) {
     const n = g.attributes.position.count, x = g.index?.array; pos.set(g.attributes.position.array, v * 3); nor.set(g.attributes.normal.array, v * 3); uv.set(g.attributes.uv.array, v * 2);
-    if (col) for (let k = v; k < v + n; k++) { col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; } if (rm) for (let k = v; k < v + n; k++) { rm[k * 2] = m[0]; rm[k * 2 + 1] = m[1]; }
+    if (col && g.attributes.color) col.set(g.attributes.color.array, v * 3); else if (col) for (let k = v; k < v + n; k++) { col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; } if (rm && g.attributes.rm) rm.set(g.attributes.rm.array, v * 2); else if (rm && m) for (let k = v; k < v + n; k++) { rm[k * 2] = m[0]; rm[k * 2 + 1] = m[1]; }
     if (x) for (let k = 0; k < x.length; k++) idx[i++] = x[k] + v; else for (let k = 0; k < n; k++) idx[i++] = v + k;
     v += n; g.dispose();
   }
@@ -248,6 +248,8 @@ function zones(m, size = 14) {
   }
   m.removeFromParent(); return m;
 }
+// Junta mallas ya fundidas del mismo material antes de repartirlas en zonas: la mitad de llamadas de dibujo
+function together(m, geos, size) { const c = new THREE.Color(1, 1, 1); m.geometry = merge([m.geometry, ...geos].map(g => ({ g, c, m: [0, 0] }))); zones(m, size); }
 // Funde las piezas de un grupo con su color por vértice; `keep` son las partes que se animan aparte
 const painted = surf({ vertexColors: true }, { d: [2.4, .26, .3, .26], gloss: true }); // personajes: trama de tela
 const props3 = surf({ vertexColors: true }, { d: [.8, .1, .34, .1], gloss: true, grime: .26 }); // cosas del mapa: polvo abajo
@@ -433,7 +435,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
 
 // ---------- Mapa 2: carretera mexicana ----------
 // El doble de largo que Gaza. Simétrico por giro: lo que hay a un lado de una base está al otro lado de la otra
-{
+BUILD.carretera = () => {
   root = new THREE.Group(); root.visible = false; scene.add(root); solids = []; HX = 15; HZ = 56; world.clear();
   const SH = 6.6, props = new THREE.Group(), cols = {}, SHINE = { .06: [0x1a222b, 0x161c23, 0x26323e, 0x46606f, 0x4f9a84], .22: [0xf2f2ef, 0x17181c, 0xc4141c, 0xe6e6e2, 0x2f8f7a, 0xd98a1f, 0xf3f1ea, 0xb01e1a, 0xe0221c, 0xfdf6e0], .45: [0x1e2024, 0x292b30, 0x111215, 0x0c0c0e] };
   const METAL = [0x8d9298, 0xc6cad0, 0xa9adb3, 0xb4bac0, 0x8e979f, 0x858b92, 0x8b9198, 0xcfd4d8, 0xaab0b6, 0xd5d9dd, 0xdfe3e6, 0x6d675c, 0x8a8172, 0xa89a80, 0x6b727a];
@@ -668,7 +670,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     for (const y of [5.35, 6.25]) box(0x26262a, 17.4, .16, .2, 0, y, z); box(0x0b4f35, 9.6, 1.9, .12, 0, 5.8, z); for (const x of [-5.1, 5.1]) box(0x5a3325, .7, 2, .2, x, 5.8, z); solid(0, 4.8, z, 10.9, 2, .24, 'metal');
     for (const s of [-1, 1]) sign(9.5, 1.86, 0, 5.8, z + s * .135, s > 0 ? 0 : Math.PI, 0, 1 - 968 / 1024, 1, 1 - 768 / 1024);
   }
-  { const m = bake(props, [], props3); m.castShadow = true; root.add(props); zones(m); }
+  const scenery = bake(props, [], props3); scenery.castShadow = true; root.add(props);
   mesh(merge(signs), surf({ map: atlas }, { d: [.8, .08, .25, .05], rough: .55 }), 0, 0, 0).castShadow = false;
 
   // Ponchallantas: cuatro puntas de varilla corrugada soldadas, tres apoyadas y una hacia arriba. Son bajos: no estorban al caminar
@@ -698,17 +700,17 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     for (let i = 0; i < 11; i++) tree(s * rnd(HX + 5, HX + 13), (i / 10 - .5) * 136 + rnd(-4, 4), rnd(.9, 1.7));
     for (let i = 0; i < 7; i++) { bush(rnd(SH + 1, HX + 8) * pick([-1, 1]), .3, s * rnd(HZ + 2, HZ + 9), rnd(.8, 1.4)); tree(pick([-1, 1]) * rnd(9, 26), s * rnd(HZ + 8, HZ + 46), rnd(1, 1.8)); }
   }
-  zones(mesh(merge(veg), props3, 0, 0, 0), 22); zones(canopy(crowns, 1.15), 22);
+  together(scenery, [merge(veg)], 18); zones(canopy(crowns, 1.15), 22);
 
   MAPS.carretera = addMap({ name: 'México', street: true, boss: V(0, 3.35 - 1.45, -50.55), // el jefe: solo la cabeza sobresale
      sun: 62, orbit: [21, 13, 48], shot: [7.5, 6.2, 53, -1, 1.5, 18],
     ground: x => Math.abs(x) < SH ? 'stone' : 'grass', lanes: [-13.4, -8, 8, 13.4], cols: [-13.4, -8, 8, 13.4], mid: x => x, push: s => V(rnd(-12, 12), 0, -s * 51), roam: () => V(pick([-13.4, -7.6, 0, 7.6, 13.4]), 0, rnd(-51, 51)) });
-}
+};
 
 // ---------- Mapa 3: favela de Brasil ----------
 // Calle larga como la de México, con casas vacías de uno y dos pisos a cada lado. Todo se sube: escalera adentro, azotea, puentes
 // y ventanas salientes con reja. Simétrico por giro. Las medidas caen en la rejilla de 1 m para que las CPU también quepan
-{
+BUILD.brasil = () => {
   root = new THREE.Group(); root.visible = false; scene.add(root); solids = []; HX = 16; HZ = 56;
   const props = new THREE.Group(), cols = {}, STEEL = [0x3c4046, 0x8d9298, 0x2f6f9f, 0x5b6066], C = c => cols[c] ||= STEEL.includes(c) ? flat(c, { metalness: .6, roughness: .45 }) : flat(c, { roughness: .8 });
   const box = (c, w, h, d, x, y, z, p = props) => mesh(Math.min(w, h, d) < .05 || isTouch && Math.max(w, h, d) < .6 ? new THREE.BoxGeometry(w, h, d) : boxG(w, h, d), C(c), x, y, z, p);
@@ -903,16 +905,16 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   for (const [k, file] of [['day', 'morro.png'], ['night', 'morro-noche.png']]) fetch(file).then(q => q.ok ? q.blob() : Promise.reject()).then(b => new THREE.TextureLoader().load(URL.createObjectURL(b), t => {
     t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); photo[k] = t; URL.revokeObjectURL(t.image.src); photo.set(night.on); refresh();
   })).catch(() => {});
-  { const green = [0x6f9a4e, 0x83a85a, 0x5f8a45, 0x91b063].map(K), veg = [], crowns = [], bush = (x, y, z, r, f = .8) => { veg.push({ g: new THREE.IcosahedronGeometry(r * .62, 1).scale(1, f, 1).translate(x, y, z), c: DEEP }); crowns.push([x, y, z, r * 1.08, f, pick(green), isTouch ? 24 : 54]); };
+  const veg = []; { const green = [0x6f9a4e, 0x83a85a, 0x5f8a45, 0x91b063].map(K), crowns = [], bush = (x, y, z, r, f = .8) => { veg.push({ g: new THREE.IcosahedronGeometry(r * .62, 1).scale(1, f, 1).translate(x, y, z), c: DEEP }); crowns.push([x, y, z, r * 1.08, f, pick(green), isTouch ? 24 : 54]); };
     const tree = (x, z, k) => { veg.push({ g: new THREE.CylinderGeometry(.13 * k, .24 * k, 2.6 * k, 7).translate(x, 1.3 * k, z), c: K(0x5b4330) }); for (let i = 0; i < 4; i++) { const a = i * 1.57 + rnd(.8); bush(x + Math.cos(a) * 1.1 * k, rnd(2.7, 3.4) * k, z + Math.sin(a) * 1.1 * k, rnd(1, 1.35) * k, .72); } };
     for (const s of [-1, 1]) { for (let i = 0; i < 16; i++) bush(s * rnd(HX + 1.4, HX + 4), .3, (i / 15 - .5) * 120 + rnd(-3, 3), rnd(.6, 1.3)); for (let i = 0; i < 6; i++) tree(s * rnd(HX + 2.2, HX + 3.6), (i / 5 - .5) * 108 + rnd(-6, 6), rnd(1, 1.5)); for (let i = 0; i < 5; i++) bush((i - 2) * 7 + rnd(-2, 2), .3, s * (HZ + rnd(2, 5)), rnd(.8, 1.3)); }
-    zones(mesh(merge(veg), props3, 0, 0, 0), 22); zones(canopy(crowns, 1.15), 22); }
+    zones(canopy(crowns, 1.15), 22); }
 
   // --- Todo a pocas mallas, repartidas en zonas
   mesh(merge(hulls), surf({ map: livery }, { d: [.9, .1, .3, .12], grime: .2, rough: .62 }), 0, 0, 0); bake(rides, [], twin(gunMat)).castShadow = true; root.add(rides); zones(rides.children[0], 60);
   const bMat = surf({ map: brick, vertexColors: true }, { d: [.8, .16, .3, .2], grime: .5, bump: 2.2, rough: .95 }), pMat = surf({ map: plaster, vertexColors: true }, { d: [.7, .14, .26, .16], grime: .55, bump: 1.4, rough: .9 }); bMat.shadowSide = pMat.shadowSide = THREE.DoubleSide;
   front([...raw, ...paint, ...slabs]); zones(mesh(merge(raw), bMat, 0, 0, 0), 22); zones(mesh(merge(paint), pMat, 0, 0, 0), 22); zones(mesh(merge(slabs), M.wall, 0, 0, 0), 22);
-  { const m = bake(props, [], props3); m.castShadow = true; root.add(props); zones(m, 22); zones(mesh(merge(steel), props3, 0, 0, 0), 22); }
+  { const m = bake(props, [], props3); m.castShadow = true; root.add(props); together(m, [merge(steel), merge(veg)], 22); }
   { const o = mesh(merge(flags), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, 0, 0); o.castShadow = true; }
 
   const flatPosts = posts.filter(p => p.y < 7), spot = () => pick(flatPosts).clone();
@@ -921,7 +923,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     ao, posts: flatPosts, poles, bulbs, photo, soil: ['#6f6a60', '#15161c'], // tall: se camina en varios pisos
     sun: 62, orbit: [14, 17, 50], shot: [2.6, 7.6, 41, -1.6, 2.2, 8],
     ground: () => 'stone', lanes: [-14, -2.4, 2.4, 14], cols: [-14, -2.4, 2.4, 14], mid: x => x, push: s => V(rnd(-12, 12), 0, -s * 51), roam: () => Math.random() < .5 ? spot() : V(pick([-14, -2.4, 0, 2.4, 14]), 0, rnd(-51, 51)) });
-}
+};
 
 // ---------- Geometría: rayos y choques ----------
 const HIT = { t: 0, ax: -1 }; // resultado compartido: se lee al momento
@@ -1010,19 +1012,19 @@ const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
   };
   const part = (g, c, w, hh, d, x, y, z, rz = 0) => { const q = mesh(boxG(w, hh, d), flat(c), x, y, z, g); q.rotation.z = rz; return q; }, STEEL = 0x3b3f45, WARM = 0xffc27a, WHITE = 0xdfe9ff, LED = 0xfff0cc;
   MAPS.gaza.lamps = []; // Gaza solo tiene la luz de la luna
-  { // México: postes tras la valla, un foco en cada puesto, faros encendidos y brasas en el tráiler
+  night.dress.carretera = () => { // México: postes tras la valla, un foco en cada puesto, faros encendidos y brasas en el tráiler
     const f = new THREE.Group(), L = [];
     [-45, -27, -9, 9, 27, 45].forEach((z, i) => { const s = i % 2 ? 1 : -1; part(f, STEEL, .16, 6.8, .16, s * 15.7, 3.4, z); part(f, STEEL, 5, .1, .1, s * 13.3, 6.75, z, -s * .03); part(f, 0x24262a, .8, .12, .34, s * 10.7, 6.78, z); part(f, 0xe9e4d2, .6, .03, .24, s * 10.7, 6.7, z); L.push({ x: s * 10.7, y: 6.62, z, r: 9.5, I: 105, c: WARM, px: s * 9 }); });
     [-46, -27, -9.5, 11, 28].forEach((z, k) => { const x = k % 2 ? 11.4 : 10.7; for (const s of [-1, 1]) { part(f, 0x1c1c1f, .02, .3, .02, s * x, 2.45, s * z); part(f, 0xfff0c4, .09, .11, .09, s * x, 2.26, s * z); L.push({ x: s * x, y: 2.24, z: s * z, r: 3.6, I: 13, c: 0xffd08a, s: 0 }); } });
     for (const [x, y, z, w, d, c] of [[3, 1, 11.95, .92, -1, WHITE], [-3, 1, -11.95, .92, 1, WHITE], [2.7, .74, 37.5, .71, -1, WHITE], [0, 1.52, -46.9, .82, 1, LED]]) { for (const s of [-1, 1]) L.push({ x: x + s * w, y, z, c, s: 0, r: 0 }); L.push({ x, y: -9, z, c, s: 0, r: 3.2, k: 2.2, pz: z + d * 6.2 }); }
     L.push({ x: -3, y: 1.1, z: 0, r: 5, I: 16, c: 0xff5a1c, s: 0, ember: true }, { x: 1, y: 1, z: 0, r: 3.5, c: 0xff5a1c, s: 0 });
     dress(MAPS.carretera, L, f);
-  }
-  { // Brasil: postes de luz, y un foco por cuarto
+  };
+  night.dress.brasil = () => { // Brasil: postes de luz, y un foco por cuarto
     const m = MAPS.brasil, L = m.poles.map(([x, z]) => ({ x: x - Math.sign(x) * 1.3, y: 6.78, z, r: 7.5, I: 80, c: WARM }));
     for (const [x, y, z] of m.bulbs) L.push({ x, y, z, r: y < 3 ? 3.4 : 0, I: 15, c: 0xffd08a, s: 0 });
     dress(m, L, new THREE.Group());
-  }
+  };
   night.make = () => { // cielo de noche, se dibuja la primera vez que hace falta
     const c = document.createElement('canvas'), W = c.width = 16, H = c.height = 512, g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, H * .54); q.addColorStop(0, '#040818'); q.addColorStop(.6, '#0b1636'); q.addColorStop(1, '#22335f'); g.fillStyle = q; g.fillRect(0, 0, W, H);
     const t = night.sky = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
@@ -1052,8 +1054,8 @@ function setNight(on) {
   sky.color.setHex(on ? 0x8ea6e6 : 0xf2ece4); sky.groundColor.setHex(on ? 0x3a4060 : 0xb8b4b0); const lit = cur.lamps.length > 0; sky.intensity = (on ? lit ? .85 : 1.9 : 1.7) * (HD ? on ? .85 : .62 : 1); // sin lámparas, la luna alumbra más
   sun.color.setHex(on ? 0xa9c1ff : 0xffe9cc); sun.intensity = on ? lit ? 1.15 : 2.1 : HD ? 3.7 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
   scene.fog.color.setHex(on ? 0x18264c : 0xa9cdea); scene.fog.near = on ? 60 : 45; scene.fog.far = on ? 230 : 250; vmSky.intensity = (on ? .8 : 2.2) * (HD ? .5 : 1); vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffe4c8);
-  { const L = sun.position, kx = L.x / L.y, kz = L.z / L.y, Y = .012; spikeShade.matrix.set(1, -kx, 0, kx * Y, 0, 0, 0, Y, 0, -kz, 1, kz * Y, 0, 0, 0, 1); spikeShade.matrixWorldNeedsUpdate = true; spikeShade.material.opacity = on ? .4 : .55; }
-  MAPS.brasil.photo.set(on); for (const k in MAPS) if (MAPS[k].night) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on && cur.lamps.length > 0; s.l.intensity = 0; s.lamp = null; s.k = 0; } dirty = 2;
+  aimSpikes();
+  MAPS.brasil?.photo.set(on); for (const k in MAPS) if (MAPS[k].night) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on && cur.lamps.length > 0; s.l.intensity = 0; s.lamp = null; s.k = 0; } dirty = 2;
 }
 const turnNight = () => { night.next = !night.next; setNight(!night.next); }; // día, noche, día, noche… next: si toca noche en la próxima ronda
 function moveNight(dt) {
@@ -1065,15 +1067,24 @@ function moveNight(dt) {
   }
 }
 // Sombra de contacto: el suelo se oscurece junto a muros, coches y sacos
-for (const id in MAPS) {
-  const m = MAPS[id], ao = m.ao || (m.street ? aoRoad : aoGaza), K = isTouch ? 4 : 6, W = (m.HX * 2 + 2) * K, H = (m.HZ * 2 + 2) * K, L = m.solids.filter(b => b.kind !== 'gap' && b.y0 < .3 && b.y1 > .25); 
+function contactShade(m) {
+  const ao = m.ao || (m.street ? aoRoad : aoGaza), K = isTouch ? 4 : 6, W = (m.HX * 2 + 2) * K, H = (m.HZ * 2 + 2) * K, L = m.solids.filter(b => b.kind !== 'gap' && b.y0 < .3 && b.y1 > .25); 
   const D = new Uint8Array(W * H);
   for (const b of L) { const k = Math.min(1, (b.y1 - b.y0) / 1.2), R = .35 + .75 * k, X = v => (v + m.HX + 1) * K, Z = v => (v + m.HZ + 1) * K; for (let j = Math.max(0, Z(b.z0 - R * 2) | 0); j < Math.min(H, Z(b.z1 + R * 2)); j++) for (let i = Math.max(0, X(b.x0 - R * 2) | 0); i < Math.min(W, X(b.x1 + R * 2)); i++) { const x = (i + .5) / K - m.HX - 1, z = (j + .5) / K - m.HZ - 1, d = Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)), q = j * W + i; D[q] = 255 - (255 - D[q]) * (1 - .62 * k * Math.exp(-d * 2.2 / R) * clamp(2 - d / R, 0, 1)); } }
   const t = ao.t.value = new THREE.DataTexture(D, W, H, THREE.RedFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; ao.s.value.set(m.HX + 1, m.HZ + 1);
 }
+contactShade(MAPS.gaza);
+// Cada mapa se arma la primera vez que se elige: el juego abre antes y no ocupa memoria con mapas que no se juegan
+function make(id) {
+  const was = [root, solids, HX, HZ]; BUILD[id](); [root, solids, HX, HZ] = was; night.dress[id](); const m = MAPS[id]; contactShade(m); m.night.visible = night.on;
+  const s = m.root.userData.spikes; if (s) { spikeShade = new THREE.InstancedMesh(s.userData.thin, castMat.clone(), s.count); spikeShade.instanceMatrix = s.instanceMatrix; spikeShade.frustumCulled = false; m.root.add(spikeShade); }
+  still(m.root); aimSpikes();
+}
+// Sombra de los ponchallantas: las mismas piezas aplastadas contra el asfalto, según el sol o la luna
+let spikeShade = null; const aimSpikes = () => { if (!spikeShade) return; const L = sun.position, kx = L.x / L.y, kz = L.z / L.y, Y = .012; spikeShade.matrix.set(1, -kx, 0, kx * Y, 0, 0, 0, Y, 0, -kz, 1, kz * Y, 0, 0, 0, 1); spikeShade.matrixWorldNeedsUpdate = true; spikeShade.material.opacity = night.on ? .4 : .55; };
 let NX, NZ, free, prev, cur = null, baked = false;
 function useMap(id) {
-  if (cur === MAPS[id]) return; cur = MAPS[id];
+  if (!MAPS[id]) make(id); if (cur === MAPS[id]) return; cur = MAPS[id];
   ({ HX, HZ, solids } = cur); NX = HX * 2; NZ = HZ * 2; prev = new Int32Array(NX * NZ);
   if (cur.tall && !cur.near) { const L = Array.from({ length: NX * NZ }, () => []); for (const b of solids) for (let z = Math.max(0, Math.floor(b.z0 - .5 + HZ)); z <= Math.min(NZ - 1, Math.floor(b.z1 + .5 + HZ)); z++) for (let x = Math.max(0, Math.floor(b.x0 - .5 + HX)); x <= Math.min(NX - 1, Math.floor(b.x1 + .5 + HX)); x++) L[z * NX + x].push(b); cur.near = L; } // lo que hay junto a cada casilla
   if (!cur.free) { cur.free = new Uint8Array(NX * NZ); for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) cur.free[z * NX + x] = blocked(x - HX + .5, .1, z - HZ + .5, STAND) ? 0 : 1; }
@@ -1280,8 +1291,6 @@ const gunGeo = {}, botGun = id => gunGeo[id] ||= trim(bake(gunModel(id, false, t
 // Sombra redonda bajo cada personaje: evita recalcular todo el mapa de sombras en cada fotograma
 // Silueta aplastada contra el suelo en la dirección del sol; la plantilla evita que se sume sobre sí misma
 const castMat = new THREE.MeshBasicMaterial({ forceSinglePass: true, color: 0x0b0a0c, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-// Sombra de los ponchallantas: las mismas piezas aplastadas contra el asfalto (setNight las orienta según el sol o la luna)
-const spikeShade = (() => { const s = MAPS.carretera.root.userData.spikes, m = new THREE.InstancedMesh(s.userData.thin, castMat.clone(), s.count); m.instanceMatrix = s.instanceMatrix; m.frustumCulled = false; MAPS.carretera.root.add(m); return m; })();
 const shadeGeo = new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), shadeMat = new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(.35, 'rgba(255,255,255,.75)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), color: 0x0a090a, transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 const SKIN = [0xb67f5c, 0xc99470], HOODIE = 0x34343c;
 // Palestina negra: rejilla de rombos y franjas en gris claro
@@ -1545,7 +1554,8 @@ const reporter = new THREE.Group();
 }
 // El mapa no se mueve (solo el corresponsal gira): sus posiciones se calculan una vez y no en cada cuadro
 scene.matrixAutoUpdate = false;
-for (const k in MAPS) MAPS[k].root.traverse(o => { if (o !== reporter) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
+function still(g) { g.traverse(o => { if (o !== reporter) { o.updateMatrix(); o.matrixAutoUpdate = false; } }); }
+still(MAPS.gaza.root);
 const giveGun = e => { e.body.gun.geometry = botGun(e.weapon); };
 
 // ---------- Sonido sintetizado ----------
@@ -2383,7 +2393,13 @@ function walled(n) {
 }
 const AXES = ['x', 'y', 'z'];
 function veilBox(x, y, z, w, h, at) { for (let i = 0; i < 8; i++) veil[at + i].set(x + (i & 1 ? w : -w), y + (i & 2 ? h : 0), z + (i & 4 ? w : -w)); }
+const view3 = new THREE.Frustum(), view4 = new THREE.Matrix4(), shadeBall = new THREE.Sphere();
+function shadeSeen(b, p) { // la silueta cae entre los pies y el largo de la sombra: si eso queda fuera de la pantalla, no se dibuja
+  const L = sun.position, kx = L.x / L.y, kz = L.z / L.y, up = Math.max(0, p.y - b.blob.position.y) + 1; shadeBall.center.set(p.x - kx * up, b.blob.position.y, p.z - kz * up); shadeBall.radius = Math.hypot(kx, kz) * 1.1 + 2.2; return view3.intersectsSphere(shadeBall);
+}
 function hideWalled() {
+  camera.updateMatrixWorld(); view3.setFromProjectionMatrix(view4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const e of ents) { const b = e.body; if (b.shade.visible && !shadeSeen(b, e.pos)) { b.shade.visible = false; hidden.push(b.shade); } }
   for (const e of ents) {
     const b = e.body, p = e.pos; if (!b.g.visible) continue; const up = e.alive && !e.prone, w = up ? .8 : 2.3;
     veilBox(p.x, p.y - .15, p.z, w, up ? 2.55 : 1.6, 0); if (up) { const d = dirFrom(e.yaw, e.pitch); veilBox(p.x + d.x * 1.7, p.y + .75 + d.y * 1.7, p.z + d.z * 1.7, .4, 1.2, 8); } // cuerpo y punta del arma
@@ -2403,16 +2419,8 @@ function drawMap(hand = false) { // hand: con el arma en mano
   if (lens) renderer.setScissorTest(false);
   for (const q of hidden) q.visible = true; hidden.length = 0;
 }
-// Miniaturas de las tarjetas: una vista real de cada mapa
-function thumbs() {
-  const was = Object.keys(MAPS).find(k => MAPS[k] === cur), w = innerWidth, h = innerHeight, r = renderer.domElement; stale = lens = false;
-  for (const id in MAPS) {
-    useMap(id); const c = $(id).querySelector('canvas'), k = c.width / c.height, [x, y, z, a, b, d] = cur.shot;
-    camera.aspect = w / h; camera.fov = w / h > k ? 46 : clamp(46 * k * h / w, 46, 110); camera.position.set(x, y, z); camera.lookAt(a, b, d); camera.updateProjectionMatrix(); drawMap();
-    const sw = Math.min(r.width, r.height * k), sh = sw / k; c.getContext('2d').drawImage(r, (r.width - sw) / 2, (r.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
-  }
-  useMap(was);
-}
+// Miniaturas de las tarjetas: fotos ya hechas de cada mapa; dibujarlas aquí obligaba a cargar los tres al abrir
+for (const id of ['gaza', ...Object.keys(BUILD)]) fetch(`mini-${id}.jpg`).then(q => q.ok ? q.blob() : Promise.reject()).then(b => { $(id).querySelector('img').src = URL.createObjectURL(b); }).catch(() => {});
 
 // ---------- Menú ----------
 function screen(id) { // 'home' portada, 'setup' pantalla del mapa o pausa
@@ -2423,7 +2431,9 @@ function mapScreen(id) {
   if (cur !== MAPS[id]) { useMap(id); holeI = holes.count = 0; puffs.length = 0; }
   $('title').textContent = cur.name; $('intro').textContent = INTRO; $('play').textContent = 'Jugar'; $('restart').hidden = true; $('back').textContent = 'Volver'; screen('setup'); }
 const INTRO = $('intro').textContent;
-for (const id in MAPS) $(id).onclick = () => mapScreen(id);
+for (const id of ['gaza', ...Object.keys(BUILD)]) $(id).onclick = () => {
+  if (MAPS[id]) return mapScreen(id); const b = $(id).querySelector('b'), name = b.textContent; if (b.dataset.busy) return; b.dataset.busy = 1; b.textContent = 'Cargando…'; // se arma en el siguiente cuadro, ya con el aviso a la vista
+  requestAnimationFrame(() => setTimeout(() => { mapScreen(id); b.textContent = name; delete b.dataset.busy; }, 0)); };
 $('back').onclick = () => { // desde la pausa abandona la partida
   if (me) { clearGibs(); for (const e of ents) { scene.remove(e.body.g); scene.remove(e.body.shade); } ents = []; me = null; phase = 'menu'; setNight(false); $('hud').hidden = true; $('msg').hidden = false; }
   screen('home');
@@ -2461,7 +2471,7 @@ $('pause').onclick = pause; $('play').onclick = () => play(false); $('restart').
 // Resolución adaptable: solo recorta el extra de las pantallas de alta densidad, nunca baja de un píxel
 // real por píxel de página (ahí se vería borroso), y vuelve a subir cuando el equipo va sobrado
 const RATIO = Math.min(devicePixelRatio, 2), FLOOR = Math.min(RATIO, Math.max(1, RATIO * .7));
-let ratio = isTouch ? Math.min(RATIO, 1.6) : RATIO, // el teléfono empieza un poco abajo y sube si puede
+let ratio = clamp(cfg.ratio || (isTouch ? 1.6 : 2), FLOOR, RATIO), // el teléfono empieza un poco abajo y sube si puede; luego, donde quedó la última vez
   slow = 0, frames = 0, bad = 0, good = 0, wait = 8, poor = 0;
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = vmCam.aspect = innerWidth / innerHeight; vmCam.updateProjectionMatrix(); dirty = 2; if (home.on) home.fit(); }
 addEventListener('resize', resize); screen('home'); resize(); document.fonts?.ready.then(() => { if (home.on) { home.fit(); dirty = 2; } });
@@ -2470,15 +2480,15 @@ function adapt(dt) {
   const avg = slow / frames; slow = frames = 0;
   if (HD && avg > 1 / 26 && ratio <= FLOOR) { if (++poor >= 14) { cfg.lite2 = true; save(); poor = -1e9; } } else poor = Math.max(0, poor - 1); // no puede: la próxima vez, materiales ligeros
   if (FLOOR === RATIO) return;
-  if (avg > 1 / 45) { good = 0; if (++bad >= 2 && ratio > FLOOR) { ratio = Math.max(FLOOR, ratio - .2); bad = 0; wait = Math.min(60, wait * 2); resize(); } }
-  else { bad = 0; if (avg < 1 / 55 && ++good >= wait && ratio < RATIO) { ratio = Math.min(RATIO, ratio + .2); good = 0; resize(); } }
+  if (avg > 1 / 45) { good = 0; if (++bad >= 2 && ratio > FLOOR) { ratio = Math.max(FLOOR, ratio - clamp(ratio * (1 - Math.sqrt(1 / 50 / avg)), .2, .6)); cfg.ratio = ratio; save(); bad = 0; wait = Math.min(60, wait * 2); resize(); } }
+  else { bad = 0; if (avg < 1 / 55 && ++good >= wait && ratio < RATIO) { ratio = Math.min(RATIO, ratio + .2); cfg.ratio = ratio; save(); good = 0; resize(); } }
 }
 let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame);
   if (home.on && !playing) { // la portada solo se dibuja mientras cae el título o si algo cambia
     const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; if (home.t >= home.end && !dirty) return;
-    if (dirty) dirty--; if (stale) thumbs(); home.t = Math.min(home.end, home.t + dt); home.pose(home.t); home.draw(); return;
+    if (dirty) dirty--; home.t = Math.min(home.end, home.t + dt); home.pose(home.t); home.draw(); return;
   }
   const raw = (t - last) / 1000, idle = !playing && phase === 'menu';
   if (idle && raw < .03 && !dirty) return; // el fondo del menú va a 30 fps
