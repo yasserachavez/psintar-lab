@@ -641,9 +641,6 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     const ring = mesh(new THREE.TorusGeometry(.36, .045, 6, 20), C(0x6d675c), 0, 3.37, .45, g); ring.rotation.x = Math.PI / 2; cyl(K, .35, .35, .02, 0, 3.352, .45, g, 20); cyl(0x57493c, .36, .36, .05, 0, 3.39, -.45, g, 20); b(0x8a8172, .3, .04, .06, 0, 3.44, -.45); // escotilla abierta
     solid(0, 0, -52.15, 2.66, 2.75, 6.1, 'metal'); solid(0, 2.75, -51.35, 1.82, .6, 2.5, 'metal'); solid(0, 0, -48.1, 2.7, 1.88, 2, 'metal'); solid(0, 0, -46.75, 2.75, 2.1, .7, 'metal');
   }
-  // Huacales de fruta apilados junto al acotamiento
-  const crates = (x, z, n) => { for (let k = 0; k < n; k++) for (const a of [-.3, .3]) for (const b of [-.3, .3]) { if (k === n - 1 && a > 0 && b > 0 && n > 2) continue; const y = k * .4; for (let q = 0; q < 3; q++) for (const e of [-1, 1]) { box(0xb98a52, .56, .09, .03, x + a, y + .07 + q * .13, z + b + e * .27); box(0xa67a46, .03, .09, .56, x + a + e * .27, y + .07 + q * .13, z + b); } box(0x6b4c2a, .5, .3, .5, x + a, y + .17, z + b); if (k === n - 1) for (let i = 0; i < 4; i++) ball(pick([0xf28a1c, 0xf5b22c, 0xd3203a]), .1, x + a + (i % 2 - .5) * .22, y + .36, z + b + ((i >> 1) - .5) * .22); } solid(x, 0, z, 1.18, n * .4, 1.18, 'wood'); };
-  for (const s of [-1, 1]) { crates(10.5 * s, 1.5 * s, 3); crates(6.9 * s, 20 * s, 3); crates(-6.8 * s, 8 * s, 3); crates(-7 * s, 36 * s, 2); crates(6.8 * s, 47 * s, 3); }
 
   // Letreros sobre la carretera, uno a cada lado del mapa
   for (const z of [-33, 33]) {
@@ -1559,7 +1556,7 @@ function sidearm(e) { // arma principal vacía con un enemigo cerca: pistola. Al
   const next = !held && foe && !e.ammo[e.main].mag && e.ammo.pistol.mag && a.target.pos.distanceTo(e.pos) < 30 ? 'pistol' : held && (!e.ammo.pistol.mag || (!foe && now - (a.seen || 0) > 1)) ? e.main : null;
   if (next) { if (next === e.main) e.ammo.pistol.mag = WEAPONS.pistol.mag; e.weapon = next; e.reload = 0; e.shots = 0; e.next = now + .45; giveGun(e); sound('in', e); }
 }
-// --- Coberturas: casillas pegadas a algo que tapa (vehículos, puestos, cajas, sacos, muros)
+// --- Coberturas: casillas pegadas a algo que tapa (vehículos, puestos, sacos, muros)
 const intel = [null, null]; // lo último que vio cada equipo: se avisan entre compañeros
 function coverSpots() {
   if (cur.covers) return cur.covers; const out = [], L = solids.filter(b => b.kind !== 'gap' && b.y0 < .3 && b.y1 >= .9 && Math.abs(b.x0 + b.x1) / 2 < HX - 1 && Math.abs(b.z0 + b.z1) / 2 < HZ - 1); // sin los bordes del mapa
