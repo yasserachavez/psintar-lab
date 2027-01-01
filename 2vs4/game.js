@@ -15,10 +15,10 @@ const WEAPONS = {
   pistol: { name: 'Pistola 9 mm', tag: '9 mm', dmg: 27, head: 3.8, rate: .15, mag: 15, res: 45, reload: 1.6, spread: .006, move: .03, kick: .016, speed: 5.8, zoom: [58], hold: [.15, -.16, -.48], sight: .068 },
 };
 const ORDER = ['ak', 'sniper', 'pistol'];
-const LEVELS = [
-  { react: .9, err: .12, turn: 4, dmg: .6 },
-  { react: .55, err: .075, turn: 6.5, dmg: .85 },
-  { react: .28, err: .04, turn: 10, dmg: 1 },
+const LEVELS = [ // brain: cuánto usan la cabeza (cubrirse, rodear, oír)
+  { react: .9, err: .12, turn: 4, dmg: .6, brain: .45 },
+  { react: .55, err: .075, turn: 6.5, dmg: .85, brain: .8 },
+  { react: .28, err: .04, turn: 10, dmg: 1, brain: 1 },
 ];
 const TEAMS = ['Aliados', 'Enemigos'], WIN = 8, ROUND = 120;
 const SIZES = [2, 4]; // siempre J1 y una CPU contra cuatro CPU
@@ -1379,12 +1379,12 @@ function newRound() {
     for (const k of ORDER) e.ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].res };
     e.main = e.bot && !e.team ? ROLES[cfg.role].gun : null; // el compañero respeta su especialidad
     e.weapon = e.main || (e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon);
-    e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0 };
+    e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0, know: null, cov: null, covT: 0, dest: null, via: [], hop: null, hops: 0, hitT: -9, nerve: rnd(2, 4) };
     if (e.boss) { e.pos.copy(cur.boss); e.hp = 200; e.weapon = 'sniper'; e.ammo.sniper.mag = magOf(e); } // doble vida y siempre con Barrett
     if (e.chief) { e.hp = 200; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: doble vida y una granada
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
-  nade.on = nade.m.visible = false; newSquad(); turnNight();
+  nade.on = nade.m.visible = false; intel[0] = intel[1] = null; newSquad(); turnNight();
   zoom = 0; vm.swap = 1; input.trigger = false;
   phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, night.on ? 'De noche. Prepárate' : 'De día. Prepárate'); board(false);
 }
@@ -1474,7 +1474,7 @@ function tryFire(e) {
   e.punch += w.kick * (e.bot ? .25 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
   flashLight.position.copy(from); flashLight.intensity = w.scope ? 34 : 14; flashLight.color.setHex(w.scope ? 0xffd21f : 0xffc070); sound(e.weapon, e);
   if (e === me) { vm.kick = 1; flash.visible = true; flash.rotation.z = w.scope ? 0 : rnd(6); flash.scale.set(...(w.scope ? [4.2, 1.7, 1.7] : [1, 1, 1])); flash.material.color.setHex(w.scope ? 0xffdc1e : 0xffd98a); flashT = w.scope ? .07 : .04; }
-  for (const b of ents) if (b.bot && b.alive && b.team !== e.team && !b.ai.target && b.pos.distanceTo(e.pos) < 26 && Math.random() < .3) { b.ai.last = e.pos.clone(); b.ai.path = []; }
+  for (const b of ents) if (b.bot && b.alive && b.team !== e.team && !b.ai.target && b.pos.distanceTo(e.pos) < 26 + cfg.diff * 8 && Math.random() < .25 + LEVELS[cfg.diff].brain * .25) { b.ai.last = e.pos.clone(); if (now - (b.ai.know?.t ?? -9) > 1.5) learn(b, e, 2.5); }
   return true;
 }
 let flashT = 0, hurtA = 0, hitA = 0, dirA = 0, dirSrc = V();
@@ -1544,7 +1544,8 @@ function hurt(v, by, dmg, hs, at, dir) {
   v.hp -= Math.round(dmg);
   if (v === me) { hurtA = .9; dirA = 1; dirSrc.copy(by.pos); me.punch += .012; sound('ouch'); }
   if (by === me) { hitA = 1; $('hit').style.transform = hs ? 'scale(1.5)' : ''; sound(hs ? 'head' : 'hit'); }
-  if (v.bot && !v.ai.target) { v.ai.last = by.pos.clone(); v.ai.path = []; v.ai.alert = now + 1.5; v.ai.lookAt = by.pos.clone(); }
+  if (v.bot) { v.ai.hitT = now; v.ai.hitBy = by; }
+  if (v.bot && !v.ai.target) { v.ai.last = by.pos.clone(); learn(v, by, 1); v.ai.alert = now + 1.5; v.ai.lookAt = by.pos.clone(); }
   if (v.hp > 0) return;
   blood(at, dir); const gore = WEAPONS[by.weapon].scope; if (gore) burst(v, dir);
   v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = .001; v.body.g.visible = !gore; v.fall = v.boss ? -1 : pick([-1, 1]);
@@ -1558,6 +1559,95 @@ function sidearm(e) { // arma principal vacía con un enemigo cerca: pistola. Al
   const next = !held && foe && !e.ammo[e.main].mag && e.ammo.pistol.mag && a.target.pos.distanceTo(e.pos) < 30 ? 'pistol' : held && (!e.ammo.pistol.mag || (!foe && now - (a.seen || 0) > 1)) ? e.main : null;
   if (next) { if (next === e.main) e.ammo.pistol.mag = WEAPONS.pistol.mag; e.weapon = next; e.reload = 0; e.shots = 0; e.next = now + .45; giveGun(e); sound('in', e); }
 }
+// --- Coberturas: casillas pegadas a algo que tapa (vehículos, puestos, cajas, sacos, muros)
+const intel = [null, null]; // lo último que vio cada equipo: se avisan entre compañeros
+function coverSpots() {
+  if (cur.covers) return cur.covers; const out = [], L = solids.filter(b => b.kind !== 'gap' && b.y0 < .3 && b.y1 >= .9 && Math.abs(b.x0 + b.x1) / 2 < HX - 1 && Math.abs(b.z0 + b.z1) / 2 < HZ - 1); // sin los bordes del mapa
+  for (let i = 0; i < free.length; i++) if (free[i]) {
+    const x = i % NX - HX + .5, z = (i / NX | 0) - HZ + .5; let near = false, car = false;
+    for (const b of L) if (Math.hypot(Math.max(b.x0 - x, x - b.x1, 0), Math.max(b.z0 - z, z - b.z1, 0)) < 1.1) { near = true; car ||= b.kind === 'metal' && Math.min(b.x1 - b.x0, b.z1 - b.z0) > 1.3; }
+    if (near) out.push({ p: V(x, 0, z), car });
+  }
+  return cur.covers = out;
+}
+// ¿Tapa p de alguien cuyos ojos están en F? low: agachado queda oculto y de pie dispara por encima; peek: casilla desde la que se asoma
+function shelter(p, F) {
+  const l = Math.hypot(F.x - p.x, F.z - p.z) || 1, sx = (F.z - p.z) / l * .26, sz = -(F.x - p.x) / l * .26, hid = y => [0, 1, -1].every(o => !sees(F, V(p.x + sx * o, y, p.z + sz * o)));
+  if (!hid(1.12) || !hid(.6)) return null;
+  if (sees(V(p.x, 1.6, p.z), F)) return { low: true, peek: null };
+  if (!hid(1.6)) return null;
+  for (const [dx, dz] of STEPS) { const q = V(p.x + dx, 0, p.z + dz); if (Math.abs(q.x) < HX && Math.abs(q.z) < HZ && free[cell(q.x, q.z)] && sees(V(q.x, 1.6, q.z), F) && clearWalk(p, q)) return { low: false, peek: q }; }
+  return { low: false, peek: null };
+}
+const flatD = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const taken = (e, p) => ents.some(q => q !== e && q.alive && q.team === e.team && flatD(q.ai.cov?.p || q.ai.hop?.p || q.pos, p) < 1.6);
+// La mejor cobertura frente a F. Con dest busca la siguiente parada del camino; sin él, la más cercana desde la que se pueda disparar
+function findCover(e, F, dest) {
+  const L = [], left = dest && flatD(e.pos, dest);
+  for (const c of coverSpots()) {
+    const d = flatD(c.p, e.pos); if (d > (dest ? 21 : 10) || flatD(c.p, F) < 5) continue; let k = d;
+    if (dest) { const go = left - flatD(c.p, dest); if (go < 5) continue; k = Math.abs(go - 12) * .5 + (d - go) * 1.1 + rnd(3); }
+    else k += Math.max(0, flatD(e.pos, F) - flatD(c.p, F)) * .5; // mejor no acercarse para cubrirse
+    L.push([k - (c.car ? 4 : 0), c]);
+  }
+  L.sort((a, b) => a[0] - b[0]);
+  for (let i = 0, n = 0; i < L.length && n < 22; i++) { const c = L[i][1]; if (taken(e, c.p)) continue; n++; const s = shelter(c.p, F); if (s && (dest || s.low || s.peek)) return { p: c.p, car: c.car, ...s }; }
+  return null;
+}
+function learn(e, t, blur = 0) { // e se entera de dónde está t
+  e.ai.know = { pos: V(t.pos.x + rnd(-blur, blur), 0, t.pos.z + rnd(-blur, blur)), eye: V(t.pos.x, t.pos.y + 1.55, t.pos.z), t: now, who: t };
+}
+function buddyGoal(e) { // el compañero va por delante de J1 y a un lado. Si J1 se queda quieto un rato, avanza por su cuenta
+  const a = e.ai, s = swapped ? -1 : 1; if (!a.meAt || flatD(a.meAt, me.pos) > 4) { a.meAt = me.pos.clone(); a.meT = now; }
+  if (me.alive && now - a.meT < 9) { const g = V(clamp(me.pos.x + (me.pos.x > 0 ? -5 : 5), 2 - HX, HX - 2), 0, clamp(me.pos.z - s * 7, 3 - HZ, HZ - 3)); return flatD(g, e.pos) > 6 ? g : null; }
+  a.leg++; return a.leg === 1 ? V(cur.mid(a.lane), 0, 0) : a.leg === 2 ? cur.push(s) : cur.roam();
+}
+function follow(e) { // un paso por el camino trazado: devuelve la dirección
+  const a = e.ai; while (a.path.length > 1 && (flatD(a.path[0], e.pos) < .35 || (a.path.length > 2 && clearWalk(e.pos, a.path[1])))) a.path.shift();
+  const p = a.path[0]; if (!p) return null;
+  const dx = p.x - e.pos.x, dz = p.z - e.pos.z, l = Math.hypot(dx, dz); if (l < .3) { a.path.shift(); return null; }
+  return [dx / l, dz / l];
+}
+const goTo = (e, p) => { e.ai.path = route(e.pos, p); e.ai.stuck = 0; e.ai.pathT = now; };
+const nudge = (e, p) => { const d = flatD(p, e.pos); return d < .12 ? null : [(p.x - e.pos.x) / Math.max(d, .5), (p.z - e.pos.z) / Math.max(d, .5)]; };
+// En combate: llega a la cobertura, se esconde para recargar o respirar y se asoma a disparar
+function useCover(e, w) {
+  const a = e.ai, c = a.cov, mag = e.ammo[e.weapon].mag;
+  if (c.st === 'go') { const m = follow(e); if (!a.path.length) { if (flatD(e.pos, c.p) < .8) { c.st = 'hide'; c.t = now + rnd(.1, .4); } else a.cov = null; } return { m, duck: false }; }
+  if (c.st === 'hide') {
+    if (mag < magOf(e) * .6) reload(e);
+    if (now > c.t && !e.reload && e.next - now < .2 && now - a.hitT > .45) { c.st = 'out'; c.t = now + rnd(1, 2); c.mag = mag; c.saw = false; }
+    return { m: nudge(e, c.p), duck: c.low };
+  }
+  c.saw ||= !!a.target; const win = a.target && now - a.hitT > .8 && mag && !w.scope; // le va ganando: no se esconde
+  if ((w.scope && mag < c.mag) || !mag || (now > c.t && !win) || (now - a.hitT < .2 && Math.random() < .12)) { // vuelve a esconderse
+    c.miss = c.saw ? 0 : (c.miss || 0) + 1; if (c.miss > 1) a.know.t = -99; // ya no está ahí: a buscarlo
+    c.st = 'hide'; c.t = now + rnd(.25, .8) + (now - a.hitT < 1 ? .5 : 0);
+  }
+  return { m: nudge(e, c.peek || c.p), duck: false };
+}
+function hunt(e) { // perdió al rival: unos van directos y otros lo rodean por otra calle
+  const a = e.ai, at = a.know.pos; a.know = null; a.cov = a.hop = null; a.path = []; a.hops = 0; a.nerve = rnd(2, 4) + (WEAPONS[e.weapon].scope ? 3 : 0); a.dest = at; a.via = [];
+  if (flatD(at, e.pos) > 12 && Math.random() < LEVELS[cfg.diff].brain * (a.slot % 2 ? .9 : .35)) { const C = [...cur.cols].sort((x, y) => Math.abs(y - at.x) - Math.abs(x - at.x)); a.dest = V(C[Math.random() < .7 ? 0 : 1], 0, clamp(at.z + Math.sign(e.pos.z - at.z) * 3, 2 - HZ, HZ - 2)); a.via = [at]; }
+}
+function advance(e) { // de cobertura en cobertura hacia el destino, con una pausa para mirar en cada una
+  const a = e.ai, s = (e.team === 0) !== swapped ? 1 : -1, hurry = phaseT < 65 ? .2 : 1;
+  if (!a.dest) { a.dest = a.via.shift() || (a.group ? squadGoal(e) : buddyGoal(e)); a.hops = 0; a.hop = null; a.path = []; }
+  if (!a.dest) return { m: null, duck: false, ty: (s > 0 ? 0 : Math.PI) + Math.sin(now * .9 + (a.slot || 0) * 2) * .8 }; // vigila mientras espera
+  const dx = a.dest.x - e.pos.x, dz = a.dest.z - e.pos.z, l = Math.hypot(dx, dz) || 1, ahead = V(clamp(a.dest.x + dx / l * 18, 1 - HX, HX - 1), 1.6, clamp(a.dest.z + dz / l * 18, 1 - HZ, HZ - 1));
+  if (!a.path.length && a.hop) {
+    a.wait ||= now + rnd(.25, .85) * hurry; const mate = a.group?.who.some(q => q !== e && q.alive && q.ai.path.length && flatD(q.pos, e.pos) < 15); // relevos: uno corre y el otro cubre
+    if (now < a.wait || (mate && now < a.wait + hurry)) return { m: nudge(e, a.hop.p), duck: a.hop.low && now < a.wait - .3, ty: Math.atan2(e.pos.x - ahead.x, e.pos.z - ahead.z) };
+    a.hop = null;
+  }
+  if (!a.path.length) {
+    if (l < 2.6 || ++a.hops > 18) { a.dest = null; return { m: null, duck: false }; }
+    a.wait = 0; if (l > 9 && Math.random() < .2 + LEVELS[cfg.diff].brain) a.hop = findCover(e, ahead, a.dest);
+    if (a.hop) goTo(e, a.hop.p); else { goTo(e, a.dest); if (l > 9) a.path = a.path.slice(0, 10); }
+    if (!a.path.length) { a.dest = a.hop = null; return { m: null, duck: false }; }
+  }
+  const m = follow(e); return { m, duck: false, ty: m ? Math.atan2(-m[0], -m[1]) : undefined };
+}
 function bot(e, dt) {
   if (e.main) sidearm(e);
   const L = LEVELS[cfg.diff], a = e.ai, w = WEAPONS[e.weapon], eye = V(e.pos.x, e.pos.y + e.eye, e.pos.z);
@@ -1565,45 +1655,48 @@ function bot(e, dt) {
     a.think = .12; let best = null, bd = 1e9;
     for (const t of ents) {
       if (!t.alive || t.team === e.team) continue;
-      const d = t.pos.distanceTo(e.pos), off = Math.abs(angle(Math.atan2(e.pos.x - t.pos.x, e.pos.z - t.pos.z) - e.yaw));
+      const d = t.pos.distanceTo(e.pos) * (t === a.target ? .75 : 1) * (t === a.hitBy && now - a.hitT < 2 ? .6 : 1), off = Math.abs(angle(Math.atan2(e.pos.x - t.pos.x, e.pos.z - t.pos.z) - e.yaw)); // no cambia de rival porque sí, y responde a quien le pega
       if (off > (a.alert > now ? 3.2 : 1.05) || d > bd) continue;
       if (sees(eye, V(t.pos.x, t.pos.y + t.h - .2, t.pos.z)) || sees(eye, V(t.pos.x, t.pos.y + t.h * .6, t.pos.z))) { best = t; bd = d; }
     }
-    if (best && best !== a.target) { a.react = now + L.react * rnd(.7, 1.4); a.ex = rnd(-1, 1) * L.err * 2.2; a.ey = rnd(-1, 1) * L.err; a.head = Math.random() < .12 + cfg.diff * .12; }
-    if (a.target && !best) { a.path = []; }
+    if (best && best !== a.target) { const same = a.know?.who === best && now - a.know.t < 4; a.react = now + L.react * rnd(.7, 1.4) * (same ? 1 - L.brain * .55 : 1); a.ex = rnd(-1, 1) * L.err * 2.2; a.ey = rnd(-1, 1) * L.err; a.head = Math.random() < .12 + cfg.diff * .12; }
     if (best && e.boss && !sees(eye, V(best.pos.x, best.pos.y + best.h * .66, best.pos.z))) a.head = true; // cuerpo tapado: a la cabeza
-    a.target = best; if (best) { a.seen = now; a.last = best.pos.clone(); a.spot = a.last; }
+    a.target = best;
+    if (best) { a.seen = now; a.last = best.pos.clone(); a.spot = a.last; learn(e, best); const k = intel[e.team]; intel[e.team] = { who: best, t: now, since: k && k.who === best && now - k.t < 1 ? k.since : now, pos: best.pos }; }
+    else { const k = intel[e.team]; if (k && k.who.alive && now - k.t < .5 && now - k.since > 1.6 - L.brain && flatD(k.pos, e.pos) < 20 + L.brain * 20 && now - (a.know?.t ?? -9) > .5) learn(e, { pos: k.pos }, 1.5); } // un compañero lo está viendo y avisa
+    if (a.know && a.know.who && !a.know.who.alive && !best) a.know = a.cov = null;
   }
   if (e.toss > 0) { // brazo atrás y suelta
     const was = e.toss; e.toss -= dt; if (was > .3 && e.toss <= .3) throwNade(e, a.plan);
   } else if (e.nades && a.spot && phaseT < ROUND - 3 && now - a.seen < 4 && now > (a.nadeT || 0) && !e.reload) {
     a.nadeT = now + .3; const d = a.spot.distanceTo(e.pos); if (d > 7 && d < 26 && (a.plan = planNade(e, a.spot))) { e.toss = .7; e.next = Math.max(e.next, now + .8); }
   }
-  let wx = 0, wz = 0, duck = false, ty = e.yaw, tp = 0, speed = w.speed * .9;
-  if (a.target?.alive) {
-    const t = a.target, aim = V(t.pos.x, t.pos.y + (a.head || t.boss ? t.h - .16 : t.h * .66), t.pos.z), d = aim.clone().sub(eye), dist = d.length();
+  const foe = a.target?.alive ? a.target : null; let wx = 0, wz = 0, duck = false, ty = e.yaw, tp = 0, speed = w.speed * .9, go = null;
+  if (!foe) { e.shots = 0; if (e.ammo[e.weapon].mag < magOf(e) * .45) reload(e); }
+  if (e.boss) { if (!foe) ty = a.last && (a.alert > now || now - (a.seen || -9) < 3) ? Math.atan2(e.pos.x - a.last.x, e.pos.z - a.last.z) : Math.PI + Math.sin(now * .5) * .9; } // vigila la carretera
+  else {
+    const k = a.know;
+    if (k && (foe || now - k.t < (a.cov ? a.nerve : 1.2))) {
+      if (a.dest) { a.dest = a.hop = null; a.via = []; a.path = []; }
+      if (a.cov && now > a.cov.chk) { a.cov.chk = now + .45; const q = shelter(a.cov.p, k.eye); if (!q || !(q.low || q.peek)) { a.cov = null; a.path = []; } else { a.cov.low = q.low; a.cov.peek = q.peek; } } // el rival se movió y ya no tapa
+      if (!a.cov && now > a.covT) { a.covT = now + rnd(.6, 1.1); const need = !foe || now - a.hitT < 1 || e.reload || e.ammo[e.weapon].mag < 4 || e.hp < 50; if (Math.random() < L.brain * (need ? 1 : .3) && (a.cov = findCover(e, k.eye))) { a.cov.st = 'go'; a.cov.chk = now + .6; goTo(e, a.cov.p); } }
+      if (a.cov) { go = useCover(e, w); if (!foe) ty = Math.atan2(e.pos.x - k.pos.x, e.pos.z - k.pos.z); }
+      else if (foe) { // sin nada cerca con qué cubrirse: de lado a lado, y con pistola acorta distancia
+        const far = flatD(foe.pos, e.pos); if ((a.strafeT -= dt) <= 0) { a.strafeT = rnd(.4, 1.1); a.strafe = pick([-1, 1, 0]); a.low = far > 12 && Math.random() < .4; }
+        const s = w.scope ? 0 : a.strafe, f = e.weapon === 'pistol' && far > 16 ? .9 : 0; go = { m: [Math.cos(e.yaw) * s - Math.sin(e.yaw) * f, -Math.sin(e.yaw) * s - Math.cos(e.yaw) * f], duck: a.low && !f }; speed *= .6;
+      } else ty = Math.atan2(e.pos.x - k.pos.x, e.pos.z - k.pos.z);
+    } else { if (k) hunt(e); go = advance(e); if (go.ty !== undefined) ty = go.ty; }
+    if (nade.on && nade.by.team !== e.team && flatD(nade.p, e.pos) < 7.5) { const d = flatD(nade.p, e.pos) || 1; go = { m: [(e.pos.x - nade.p.x) / d, (e.pos.z - nade.p.z) / d], duck: false }; speed = w.speed; } // ¡granada! se aparta
+    if (go?.m) { [wx, wz] = go.m; } if (go) duck = go.duck;
+    a.stuck = a.path.length && Math.hypot(e.vel.x, e.vel.z) < .6 ? a.stuck + dt : 0; if (a.stuck > .8 || (a.path.length && now - a.pathT > 25)) { a.path = []; a.stuck = 0; a.cov = a.hop = null; }
+    if (!foe && a.alert > now && a.lookAt) ty = Math.atan2(e.pos.x - a.lookAt.x, e.pos.z - a.lookAt.z);
+  }
+  if (foe) {
+    const t = foe, aim = V(t.pos.x, t.pos.y + (a.head || t.boss ? t.h - .16 : t.h * .66), t.pos.z), d = aim.clone().sub(eye), dist = d.length();
     const k = Math.exp(-dt * 1.6); a.ex = a.ex * k + rnd(-1, 1) * L.err * dt * 9; a.ey = a.ey * k + rnd(-1, 1) * L.err * dt * 5;
     const calm = e.boss ? Math.min(1, 22 / dist) : 1; // el jefe usa la mira: a lo lejos falla por metros, no por grados
     ty = Math.atan2(-d.x, -d.z) + a.ex * calm; tp = Math.asin(d.y / dist) + a.ey * calm - e.punch * .6;
-    if ((a.strafeT -= dt) <= 0) { a.strafeT = rnd(.4, 1.1); a.strafe = pick([-1, 1, 0]); a.low = dist > 12 && Math.random() < .4; }
-    const s = w.scope ? 0 : a.strafe; wx = Math.cos(e.yaw) * s; wz = -Math.sin(e.yaw) * s; speed *= .6; duck = a.low;
     if (now > a.react && Math.abs(angle(ty - e.yaw)) < .09 && now > a.burst) { if (tryFire(e) && (w.auto ? e.shots % (dist > 16 ? 4 : 9) === 0 : true)) a.burst = now + (w.auto ? rnd(.25, .5) : w.scope ? rnd(.1, .5) : rnd(.1, .25)); }
-  } else {
-    e.shots = 0; if (e.ammo[e.weapon].mag < magOf(e) * .45) reload(e);
-    if (e.boss) ty = a.last && (a.alert > now || now - (a.seen || -9) < 3) ? Math.atan2(e.pos.x - a.last.x, e.pos.z - a.last.z) : Math.PI + Math.sin(now * .5) * .9; // vigila la carretera
-    else if (!a.path.length) {
-      const s = (e.team === 0) !== swapped ? 1 : -1; let g;
-      if (a.last) { g = a.last; a.last = null; } else if (a.group) g = squadGoal(e); else if (a.leg === 0) { g = V(cur.mid(a.lane), 0, 0); a.leg = 1; } else if (a.leg === 1) { g = cur.push(s); a.leg = 2; } else g = cur.roam();
-      if (g) { a.path = route(e.pos, g); a.stuck = 0; a.pathT = now; } else ty = (s > 0 ? 0 : Math.PI) + Math.sin(now * .9 + a.slot * 2) * .8; // vigila mientras espera
-    }
-    while (a.path.length > 1 && (Math.hypot(a.path[0].x - e.pos.x, a.path[0].z - e.pos.z) < .35 || (a.path.length > 2 && clearWalk(e.pos, a.path[1])))) a.path.shift();
-    const p = a.path[0];
-    if (p) {
-      const dx = p.x - e.pos.x, dz = p.z - e.pos.z, l = Math.hypot(dx, dz);
-      if (l < .4) a.path.shift(); else { wx = dx / l; wz = dz / l; ty = Math.atan2(-dx, -dz); }
-      a.stuck = Math.hypot(e.vel.x, e.vel.z) < .6 ? a.stuck + dt : 0; if (a.stuck > .8 || now - a.pathT > 25) { a.path = []; a.stuck = 0; }
-    }
-    if (a.alert > now && a.lookAt) ty = Math.atan2(e.pos.x - a.lookAt.x, e.pos.z - a.lookAt.z);
   }
   const m = L.turn * dt; e.yaw += clamp(angle(ty - e.yaw), -m, m); e.pitch += clamp(tp - e.pitch, -m, m);
   if (e.boss) return; // no sale del camión
