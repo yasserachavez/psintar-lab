@@ -752,7 +752,7 @@ function physics(e, wx, wz, max, jump, duck, dt) { // duck: 0 de pie, 1 agachado
 }
 
 // ---------- Rutas de los bots (rejilla de 1 m) ----------
-// ---------- Noche: luna, estrellas y, en México, lámparas
+// ---------- Noche: luna y, en México, lámparas
 // Cada lámpara deja un charco de luz y un halo baratos; las más cercanas a J1 además alumbran de verdad
 const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
 {
@@ -778,12 +778,8 @@ const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
     L.push({ x: -3, y: 1.1, z: 0, r: 5, I: 16, c: 0xff5a1c, s: 0, ember: true }, { x: 1, y: 1, z: 0, r: 3.5, c: 0xff5a1c, s: 0 });
     dress(MAPS.carretera, L, f);
   }
-  night.make = () => { // cielo estrellado, se dibuja la primera vez que hace falta
+  night.make = () => { // cielo de noche, se dibuja la primera vez que hace falta
     const c = document.createElement('canvas'), W = c.width = 16, H = c.height = 512, g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, H * .54); q.addColorStop(0, '#040818'); q.addColorStop(.6, '#0b1636'); q.addColorStop(1, '#22335f'); g.fillStyle = q; g.fillRect(0, 0, W, H);
-    const sp = [], sc = []; // las estrellas son puntos: nítidas a cualquier resolución
-    for (let i = 0; i < 1300; i++) { const y = Math.random(), a = rnd(6.2832), q = Math.sqrt(1 - y * y), b = Math.random() ** 2 * .85 + .15, [x, z, w] = pick([[1, 1, 1], [.75, .84, 1], [1, .9, .76]]); sp.push(Math.cos(a) * q * 500, y * 500, Math.sin(a) * q * 500); sc.push(x * b, z * b, w * b); }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
-    night.stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false })); night.stars.renderOrder = -2; night.stars.frustumCulled = false; scene.add(night.stars);
     const t = night.sky = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
     const mc = document.createElement('canvas'); mc.width = mc.height = 256; const m = mc.getContext('2d'), k = m.createRadialGradient(128, 128, 40, 128, 128, 128); k.addColorStop(0, 'rgba(190,210,255,.55)'); k.addColorStop(.4, 'rgba(150,180,255,.14)'); k.addColorStop(1, 'rgba(150,180,255,0)'); m.fillStyle = k; m.fillRect(0, 0, 256, 256);
     m.fillStyle = '#f3f5ff'; m.beginPath(); m.arc(128, 128, 46, 0, 7); m.fill(); m.save(); m.clip(); m.fillStyle = 'rgba(150,162,196,.5)'; for (const [x, y, z] of [[112, 112, 13], [140, 122, 9], [124, 146, 15], [150, 148, 7], [104, 138, 6], [138, 98, 6]]) { m.beginPath(); m.arc(x, y, z, 0, 7); m.fill(); } m.restore();
@@ -807,7 +803,7 @@ function setEnv() {
 }
 function setNight(on) {
   if (on && !night.sky) night.make();
-  night.on = on; setEnv(); setSky(on ? night.sky : daySky); if (night.moon) night.moon.visible = night.stars.visible = on;
+  night.on = on; setEnv(); setSky(on ? night.sky : daySky); if (night.moon) night.moon.visible = on;
   sky.color.setHex(on ? 0x8ea6e6 : 0xf2ece4); sky.groundColor.setHex(on ? 0x3a4060 : 0xb8b4b0); const lit = cur.lamps.length > 0; sky.intensity = (on ? lit ? .85 : 1.9 : 1.7) * (HD ? on ? .85 : .62 : 1); // sin lámparas, la luna alumbra más
   sun.color.setHex(on ? 0xa9c1ff : 0xffe9cc); sun.intensity = on ? lit ? 1.15 : 2.1 : HD ? 3.7 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
   scene.fog.color.setHex(on ? 0x18264c : 0xa9cdea); scene.fog.near = on ? 60 : 45; scene.fog.far = on ? 230 : 250; vmSky.intensity = (on ? .8 : 2.2) * (HD ? .5 : 1); vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffe4c8);
