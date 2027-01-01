@@ -30,6 +30,7 @@ const cfg = { diff: 1, sens: 1, vol: .7 };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('cuatro-vientos') || '{}')); } catch {}
 if (cfg.role !== 0) cfg.role = 1; // especialidad del compañero: 0 francotirador, 1 fusilero
 if (typeof cfg.auto !== 'boolean') cfg.auto = true; // al disparar se apunta solo
+const HD = !cfg.lite; // materiales físicos; `lite` se activa solo en equipos que no pueden con ellos
 const save = () => { try { localStorage.setItem('cuatro-vientos', JSON.stringify(cfg)); } catch {} };
 
 // ---------- Escena ----------
@@ -41,10 +42,10 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.autoClear = false;
-const scene = new THREE.Scene();
+const scene = new THREE.Scene(), vmScene = new THREE.Scene(); // el mundo y el arma en mano
 let dirty = 0, stale = true; // fotogramas por dibujar aunque el juego esté en pausa; miniaturas por rehacer
 const refresh = () => { dirty = 2; stale = true; };
-scene.fog = new THREE.Fog(0x96cdf5, 90, 260);
+scene.fog = new THREE.Fog(0xa9cdea, 45, 330);
 let daySky; const night = { on: false, row: 0 };
 const camera = new THREE.PerspectiveCamera(75, 1, .05, 600);
 camera.rotation.order = 'YXZ';
@@ -53,7 +54,7 @@ const sky = new THREE.HemisphereLight(0xe4e6ec, 0xb8b4b0, 1.7); scene.add(sky);
 const sun = new THREE.DirectionalLight(0xfff0de, 2.8);
 sun.position.copy(SUN).multiplyScalar(80);
 sun.castShadow = true;
-sun.shadow.mapSize.setScalar(isTouch ? 1024 : 2048);
+sun.shadow.mapSize.setScalar(!HD ? 1024 : isTouch ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 36, bottom: -36, near: 10, far: 160 });
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
 scene.add(sun);
@@ -67,19 +68,66 @@ function tex(size, draw) {
   return t;
 }
 const speckle = (g, s, n, cols, max) => { for (let i = 0; i < n; i++) { g.fillStyle = pick(cols); g.globalAlpha = rnd(.05, .3); const r = rnd(1, max); g.fillRect(rnd(s), rnd(s), r, r); } g.globalAlpha = 1; };
-const concrete = (base, spots) => tex(512, (g, s) => {
-  g.fillStyle = base; g.fillRect(0, 0, s, s); speckle(g, s, 5000, spots, 3);
-  g.fillStyle = 'rgba(50,46,56,.35)'; g.fillRect(0, 0, s, 3); g.fillRect(0, 0, 3, s); // juntas de las losas
-});
-// Tierra: manchas suaves que se repiten sin costura, grano y piedritas
-const dirt = tex(512, (g, s) => {
-  g.fillStyle = '#86603c'; g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 46; i++) {
-    const x = rnd(s), y = rnd(s), q = rnd(30, 95), c = pick(['110,76,44', '158,120,78', '96,66,40']);
-    for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) { const G = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, q); G.addColorStop(0, `rgba(${c},.34)`); G.addColorStop(1, `rgba(${c},0)`); g.fillStyle = G; g.fillRect(x + dx - q, y + dy - q, q * 2, q * 2); }
+// Manchas suaves que se repiten sin costura
+const blots = (g, s, n, cols, a, b, o) => { for (let i = 0; i < n; i++) { const x = rnd(s), y = rnd(s), q = rnd(a, b), c = pick(cols); for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) { if (x + dx + q < 0 || x + dx - q > s || y + dy + q < 0 || y + dy - q > s) continue; const G = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, q); G.addColorStop(0, `rgba(${c},${o})`); G.addColorStop(1, `rgba(${c},0)`); g.fillStyle = G; g.fillRect(x + dx - q, y + dy - q, q * 2, q * 2); } } };
+// Relieve a partir de la claridad de una textura: lo claro sobresale, lo oscuro se hunde
+function relief(t, k) {
+  const c = t.image, s = c.width, src = c.getContext('2d').getImageData(0, 0, s, s).data, L = new Float32Array(s * s), out = new Uint8Array(s * s * 4);
+  for (let i = 0; i < L.length; i++) L[i] = (src[i * 4] * .3 + src[i * 4 + 1] * .59 + src[i * 4 + 2] * .11) / 255;
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const i = y * s + x, dx = (L[y * s + (x + s - 1) % s] - L[y * s + (x + 1) % s]) * k, dy = (L[(y + 1) % s * s + x] - L[(y + s - 1) % s * s + x]) * k, l = 127.5 / Math.hypot(dx, dy, 1);
+    out[i * 4] = 127.5 + dx * l; out[i * 4 + 1] = 127.5 + dy * l; out[i * 4 + 2] = 127.5 + l; out[i * 4 + 3] = 255;
   }
-  speckle(g, s, 6500, ['#5a3d24', '#b08a5c', '#6d4a2c', '#c9a878'], 3);
-  for (let i = 0; i < 70; i++) { const x = rnd(8, s - 8), y = rnd(8, s - 8), q = rnd(1.5, 4.5); g.fillStyle = 'rgba(50,32,18,.5)'; g.beginPath(); g.ellipse(x + 1, y + 1.5, q, q * .75, 0, 0, 7); g.fill(); g.fillStyle = pick(['#a39382', '#8d7d6c', '#b9a893']); g.beginPath(); g.ellipse(x, y, q, q * .7, 0, 0, 7); g.fill(); }
+  const n = new THREE.DataTexture(out, s, s); n.flipY = true; n.wrapS = n.wrapT = THREE.RepeatWrapping; n.magFilter = THREE.LinearFilter; n.minFilter = THREE.LinearMipmapLinearFilter; n.generateMipmaps = true; n.anisotropy = t.anisotropy; n.needsUpdate = true; return n;
+}
+// Ruido que se repite: R y G inclinan la superficie, B es el grano fino y A las manchas grandes
+const grain = !HD ? null : (() => {
+  const s = 256, oct = (f, o) => { const A = new Float32Array(s * s); let w = 1, W = 0; for (let k = 0; k < o; k++, f *= 2, w *= .55) { const g = Float32Array.from({ length: f * f }, Math.random), S = f / s; W += w; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const u = x * S, v = y * S, i = u | 0, j = v | 0, a = u - i, b = v - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b), i1 = (i + 1) % f, j1 = (j + 1) % f; A[y * s + x] += w * ((g[j * f + i] * (1 - p) + g[j * f + i1] * p) * (1 - q) + (g[j1 * f + i] * (1 - p) + g[j1 * f + i1] * p) * q); } } return A.map(v => v / W); };
+  const F = oct(32, 3), B = oct(4, 5), d = new Uint8Array(s * s * 4), c = v => clamp(v * 255, 0, 255);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const i = y * s + x; d[i * 4] = c(.5 + (F[y * s + (x + s - 1) % s] - F[y * s + (x + 1) % s]) * 2); d[i * 4 + 1] = c(.5 + (F[(y + s - 1) % s * s + x] - F[(y + 1) % s * s + x]) * 2); d[i * 4 + 2] = c(.5 + (F[i] - .5) * 1.6); d[i * 4 + 3] = c(.5 + (B[i] - .5) * 2.2); }
+  const t = new THREE.DataTexture(d, s, s); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+})();
+// Material del juego. d: [escala del ruido, grano, manchas, relieve], grime: suciedad que sube del suelo, bump: fuerza del relieve de la textura
+function surf(o, { d = [1, .2, .2, .2], grime = 0, bump = 0, rough = .9, gloss = false, leaf = false, soil = 0x6b5a45 } = {}) {
+  if (!HD) return new THREE.MeshLambertMaterial(o);
+  const m = new THREE.MeshStandardMaterial({ roughness: rough, ...o }); if (bump) m.normalMap = relief(o.map, bump);
+  const U = { gT: { value: grain }, gK: { value: new THREE.Vector4(...d) }, gG: { value: grime }, gS: { value: new THREE.Color(soil) } };
+  m.customProgramCacheKey = () => `surf${gloss}${leaf}`;
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, U);
+    const R = (k, a, b) => { s[k] = s[k].replace(a, `${a}\n${b}`); };
+    R('vertexShader', '#include <common>', `varying vec3 gP; varying vec3 gN; ${gloss ? 'attribute vec2 rm; varying vec2 gR;' : ''}`);
+    R('vertexShader', '#include <begin_vertex>', `gP = position; gN = normal; ${gloss ? 'gR = rm;' : ''}
+      #ifdef USE_INSTANCING
+        gP = (instanceMatrix * vec4(position, 1.)).xyz;
+      #endif`);
+    R('fragmentShader', '#include <common>', `varying vec3 gP; varying vec3 gN; ${gloss ? 'varying vec2 gR;' : ''} uniform sampler2D gT; uniform vec4 gK; uniform float gG; uniform vec3 gS; uniform mat3 normalMatrix;`);
+    R('fragmentShader', '#include <color_fragment>', `vec3 gA = abs(gN); bool gY = gA.y > gA.x && gA.y > gA.z, gX = !gY && gA.x > gA.z; vec2 gQ = (gY ? gP.xz : gX ? gP.zy : gP.xy) * gK.x;
+      vec4 g1 = texture2D(gT, gQ), g2 = texture2D(gT, gQ * .137 + .37);
+      diffuseColor.rgb *= 1. + (g1.b - .5) * gK.y + (g2.a - .5) * gK.z;
+      float gD = gG * smoothstep(.85, 0., gP.y + (g2.a - .5) * .9) * (gY ? .5 : 1.);
+      diffuseColor.rgb = mix(diffuseColor.rgb, gS * (.7 + g1.b * .6), gD);`);
+    R('fragmentShader', '#include <roughnessmap_fragment>', `${gloss ? 'roughnessFactor = 1. - gR.x;' : ''} roughnessFactor = clamp(roughnessFactor + (g2.a - .45) * .35 * roughnessFactor + gD * .5, .06, 1.);`);
+    if (gloss) R('fragmentShader', '#include <metalnessmap_fragment>', 'metalnessFactor = gR.y * (1. - gD);');
+    R('fragmentShader', '#include <normal_fragment_maps>', leaf ? 'normal = normalize(vNormal);' : 'vec2 gB = (g1.rg - .5) * gK.w * smoothstep(.1, .7, roughnessFactor); normal = normalize(normal + normalMatrix * (gY ? vec3(gB.x, 0., gB.y) : gX ? vec3(0., gB.y, gB.x) : vec3(gB, 0.)));');
+  };
+  return m;
+}
+// Concreto colado: juntas, marcas de la cimbra, poros, escurrimientos y fisuras
+const concrete = base => tex(HD ? 1024 : 512, (g, s) => {
+  const u = s / 512; g.fillStyle = base; g.fillRect(0, 0, s, s); blots(g, s, 60, ['92,90,86', '176,174,168', '120,112,100'], 30 * u, 120 * u, .16); speckle(g, s, 9000, ['#77777a', '#b9b8b4', '#8b8a88'], 2.5 * u);
+  for (let y = 0; y < 8; y++) { g.fillStyle = `rgba(${pick(['60,58,54', '200,198,190'])},${rnd(.02, .055)})`; g.fillRect(0, y * s / 8, s, s / 8); g.fillStyle = 'rgba(50,48,46,.2)'; g.fillRect(0, y * s / 8, s, 1.2 * u); } // tablas de la cimbra
+  for (let i = 0; i < 46; i++) { const x = rnd(s), w = rnd(3, 16) * u, l = rnd(.15, .7) * s, G = g.createLinearGradient(0, 0, 0, l), c = pick(['58,54,48', '58,54,48', '205,203,196']); G.addColorStop(0, `rgba(${c},${rnd(.08, .24)})`); G.addColorStop(1, `rgba(${c},0)`); g.fillStyle = G; g.fillRect(x, 3 * u, w, l); } // escurrimientos
+  for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(40,38,36,${rnd(.2, .55)})`; g.beginPath(); g.arc(rnd(s), rnd(s), rnd(.5, 2) * u, 0, 7); g.fill(); } // poros
+  for (const x of [.125, .375, .625, .875]) for (const y of [.19, .69]) { g.fillStyle = 'rgba(190,188,182,.5)'; g.beginPath(); g.arc(x * s, y * s, 7 * u, 0, 7); g.fill(); g.fillStyle = '#4b4946'; g.beginPath(); g.arc(x * s, y * s, 4.6 * u, 0, 7); g.fill(); } // tensores
+  g.strokeStyle = 'rgba(44,42,40,.6)'; for (let i = 0; i < 5; i++) { let x = rnd(.1, .9) * s, y = rnd(.05, .6) * s; g.lineWidth = rnd(.7, 1.5) * u; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 14; k++) g.lineTo(x += rnd(-9, 9) * u, y += rnd(2, 15) * u); g.stroke(); }
+  g.fillStyle = 'rgba(34,32,31,.8)'; g.fillRect(0, 0, s, 3 * u); g.fillRect(0, 0, 3 * u, s); g.fillStyle = 'rgba(215,213,206,.35)'; g.fillRect(0, 3 * u, s, 1.5 * u); g.fillRect(3 * u, 0, 1.5 * u, s);
+});
+// Tierra seca: manchas, grano, terrones y piedritas con su sombra
+const dirt = tex(HD ? 1024 : 512, (g, s) => {
+  const u = s / 512; g.fillStyle = '#8a7053'; g.fillRect(0, 0, s, s); blots(g, s, 60, ['112,86,58', '164,138,104', '98,76,54', '146,118,84'], 24 * u, 95 * u, .32);
+  speckle(g, s, 16000, ['#5f4a33', '#b39a76', '#705639', '#cbb793'], 2.6 * u);
+  for (let i = 0; i < 520; i++) { const x = rnd(s), y = rnd(s), q = (Math.random() ** 3 * 5 + .9) * u, a = rnd(3); g.fillStyle = 'rgba(48,34,20,.55)'; g.beginPath(); g.ellipse(x + q * .35, y + q * .45, q * 1.1, q * .85, a, 0, 7); g.fill(); g.fillStyle = pick(['#a59684', '#8f806d', '#bba98f', '#9c8160', '#9c8160']); g.beginPath(); g.ellipse(x, y, q, q * .72, a, 0, 7); g.fill(); g.fillStyle = 'rgba(255,246,228,.28)'; g.beginPath(); g.ellipse(x - q * .2, y - q * .2, q * .5, q * .34, a, 0, 7); g.fill(); }
 });
 // Arpillera: trama cruzada, manchas de polvo y una costura
 const burlap = tex(256, (g, s) => {
@@ -88,12 +136,24 @@ const burlap = tex(256, (g, s) => {
   speckle(g, s, 900, ['#7d6239', '#e2cda0', '#94774a'], 5);
   g.fillStyle = 'rgba(80,58,30,.55)'; g.fillRect(0, 120, s, 3); g.fillStyle = '#efe0bd'; for (let x = 0; x < s; x += 16) g.fillRect(x, 117, 8, 9);
 });
-const T = { floor: dirt, wall: concrete('#9d9d9f', ['#7f7f82', '#b7b7b9', '#8b8b8e']), cover: burlap };
+const T = { floor: dirt, wall: concrete('#96948f'), cover: burlap };
 const M = {};
-for (const k in T) M[k] = new THREE.MeshLambertMaterial({ map: T[k] });
+M.floor = surf({ map: T.floor }, { d: [.5, .22, .5, .3], bump: 2.6, rough: 1 });
+M.wall = surf({ map: T.wall }, { d: [.55, .16, .3, .16], grime: .6, bump: 2.2, rough: .92 });
+M.cover = surf({ map: T.cover, color: HD ? 0xcfc3ae : 0xffffff }, { d: [1.3, .25, .45, .3], grime: .45, bump: 2, rough: 1 });
+// Caja con los cantos matados: los mismos vértices que una normal, pero los bordes atrapan la luz
+function boxG(w, h, d) {
+  const g = new THREE.BoxGeometry(w, h, d); if (!HD) return g;
+  const r = Math.min(Math.min(w, h, d) * .22, .022), p = g.attributes.position, n = g.attributes.normal, at = {}, ix = [...g.index.array], A = V(), B = V(), C = V(), N = V();
+  for (let i = 0; i < 24; i++) { const s = [p.getX(i), p.getY(i), p.getZ(i)], a = i >> 3; at[a + s.map(v => v > 0 ? 1 : 0).join('')] = i; p.setXYZ(i, ...s.map((v, k) => k === a ? v : v - Math.sign(v) * r)); }
+  const tri = (a, b, c) => { A.fromBufferAttribute(p, a); B.fromBufferAttribute(p, b).sub(A); C.fromBufferAttribute(p, c).sub(A); N.set(0, 0, 0); for (const q of [a, b, c]) { N.x += n.getX(q); N.y += n.getY(q); N.z += n.getZ(q); } B.cross(C).dot(N) > 0 ? ix.push(a, b, c) : ix.push(a, c, b); };
+  for (let a = 0; a < 3; a++) { const b = (a + 1) % 3, c = (a + 2) % 3; for (const sa of [0, 1]) for (const sb of [0, 1]) { const k = s => { const q = [0, 0, 0]; q[a] = sa; q[b] = sb; q[c] = s; return q.join(''); }; tri(at[a + k(0)], at[b + k(0)], at[a + k(1)]); tri(at[b + k(0)], at[b + k(1)], at[a + k(1)]); } }
+  for (const x of [0, 1]) for (const y of [0, 1]) for (const z of [0, 1]) { const k = `${x}${y}${z}`; tri(at['0' + k], at['1' + k], at['2' + k]); }
+  g.setIndex(ix); return g;
+}
 const flat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .7, ...o });
 M.white = flat(0xf7f1f7, { roughness: 1 });
-M.dark = flat(0x2d2838); M.metal = flat(0x4a4656, { metalness: .5, roughness: .45 });
+M.dark = flat(0x232326); M.metal = flat(0x4a4a50, { metalness: .5, roughness: .45 });
 
 // Cajas del mundo: lo visible y lo que choca
 let solids = [], root = new THREE.Group(); scene.add(root); // del mapa que se construye o se juega
@@ -110,34 +170,36 @@ function tiled(w, h, d, tile) {
 }
 // Une varias geometrías en una sola: un dibujado en lugar de decenas
 function merge(list) {
-  const pos = [], nor = [], uv = [], col = [], idx = [];
-  for (const { g, c } of list) {
+  const pos = [], nor = [], uv = [], col = [], rm = [], idx = [];
+  for (const { g, c, m } of list) {
     const base = pos.length / 3, n = g.attributes.position.count;
     for (const v of g.attributes.position.array) pos.push(v);
     for (const v of g.attributes.normal.array) nor.push(v);
     for (const v of g.attributes.uv.array) uv.push(v);
-    if (c) for (let i = 0; i < n; i++) col.push(c.r, c.g, c.b);
+    if (c) for (let i = 0; i < n; i++) col.push(c.r, c.g, c.b); if (m) for (let i = 0; i < n; i++) rm.push(m[0], m[1]);
     if (g.index) for (const v of g.index.array) idx.push(v + base); else for (let i = 0; i < n; i++) idx.push(base + i);
     g.dispose();
   }
   const out = new THREE.BufferGeometry(), F = (k, a, n) => out.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
-  F('position', pos, 3); F('normal', nor, 3); F('uv', uv, 2); if (col.length) F('color', col, 3); out.setIndex(idx);
+  F('position', pos, 3); F('normal', nor, 3); F('uv', uv, 2); if (col.length) F('color', col, 3); if (rm.length) F('rm', rm, 2); out.setIndex(idx);
   return out;
 }
 // Funde las piezas de un grupo con su color por vértice; `keep` son las partes que se animan aparte
-const painted = new THREE.MeshLambertMaterial({ vertexColors: true });
+const painted = surf({ vertexColors: true }, { d: [2.4, .26, .3, .26], gloss: true }); // personajes: trama de tela
+const props3 = surf({ vertexColors: true }, { d: [.8, .1, .34, .1], gloss: true, grime: .26 }); // cosas del mapa: polvo abajo
+const gunMat = surf({ vertexColors: true }, { d: [5, .2, .3, .14], gloss: true });
 function bake(group, keep = [], mat = painted) {
   const list = [];
   (function walk(o, m) {
     for (const k of o.children) {
       if (keep.includes(k)) continue;
       k.updateMatrix(); const mm = m.clone().multiply(k.matrix);
-      if (k.isMesh) { const c = k.material.color.clone(); if (k.material.emissive) c.add(k.material.emissive); list.push({ g: k.geometry.clone().applyMatrix4(mm), c }); }
+      if (k.isMesh) { const c = k.material.color.clone(); if (k.material.emissive) c.add(k.material.emissive); list.push({ g: k.geometry.clone().applyMatrix4(mm), c, m: [1 - (k.material.roughness ?? 1), k.material.metalness || 0] }); }
       walk(k, mm);
     }
   })(group, new THREE.Matrix4());
   for (const k of [...group.children]) if (!keep.includes(k)) group.remove(k);
-  const out = new THREE.Mesh(merge(list), mat); out.receiveShadow = mat === painted; group.add(out); return out;
+  const out = new THREE.Mesh(merge(list), mat); out.receiveShadow = mat === painted || mat === props3; group.add(out); return out;
 }
 const world = new Map(); // material -> cajas pendientes de unir
 function block(x, y, z, w, h, d, mat, tile, kind = 'stone') {
@@ -219,7 +281,7 @@ for (const s of [-1, 1]) {
     const run = (z, y, a, n, w) => { for (; n > 0; n--) { const l = rnd(.14, .34), b = a + rnd(-.8, .8), z1 = z + Math.cos(b) * l, y1 = y + Math.sin(b) * l; c.lineWidth = w; c.beginPath(); c.moveTo(X(z), Y(y)); c.lineTo(X(z1), Y(y1)); c.stroke(); z = z1; y = y1; w *= .86; if (n > 3 && Math.random() < .25) run(z, y, a + pick([-.9, .9]), n - 3, w * .7); } };
     for (const i of [1, 3, 5, 7]) run(...gap[i], Math.PI + rnd(-.5, .3), 9, 5); for (const i of [12, 14, 16, 18]) run(...gap[i], rnd(-.3, .5), 9, 5);
   });
-  const m = mesh(new THREE.PlaneGeometry(8, 4.2), new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), HX - .01, 2.1, 0, root, false); m.rotation.y = -Math.PI / 2;
+  const m = mesh(new THREE.PlaneGeometry(8, 4.2), surf({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), HX - .01, 2.1, 0, root, false); m.rotation.y = -Math.PI / 2;
 }
 
 for (const [mat, list] of world) mesh(merge(list), mat, 0, 0, 0);
@@ -241,7 +303,7 @@ let bagGeo;
 function mural(file, w, places, parent = root) { // places: [x, z, giro, y del borde inferior]
   fetch(file).then(q => q.ok ? q.blob() : Promise.reject()).then(b => new THREE.TextureLoader().load(URL.createObjectURL(b), t => {
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); URL.revokeObjectURL(t.image.src);
-    const H = w * t.image.height / t.image.width, geo = new THREE.PlaneGeometry(w, H), mat = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const H = w * t.image.height / t.image.width, geo = new THREE.PlaneGeometry(w, H), mat = surf({ map: t, transparent: true, opacity: .93, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }, { d: [.55, .3, .45, .3], grime: .6, rough: .8 }); // pintura gastada
     for (const [x, z, ry, y] of places) { const m = mesh(geo, mat, x, y + H / 2, z, parent, false); m.receiveShadow = true; m.rotation.y = ry; }
     refresh();
   })).catch(() => {});
@@ -251,30 +313,41 @@ mural('graffiti.png', 16, [[0, HZ - .01, Math.PI, 1.15], [0, -HZ + .01, 0, 1.15]
 // En un bloque frente a cada base y en el muro oeste, al fondo del cruce
 { const z = BZ + BD / 2 + .01; mural('birds.png', 10.5, [[BX, z, 0, 0], [-BX, -z, Math.PI, 0], [-HX + .01, 0, Math.PI / 2, 0]]); }
 
+// Follaje: ramitas con hojas recortadas repartidas sobre cada mata, con la luz de una copa redonda
+const leafMat = (() => {
+  const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
+  const leaf = (x, y, a, l) => { g.save(); g.translate(x, y); g.rotate(a); const v = rnd(120, 235) | 0; g.fillStyle = `rgb(${v},${v},${v * .86 | 0})`; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * .45, -l * .36, l, 0); g.quadraticCurveTo(l * .45, l * .36, 0, 0); g.fill(); g.strokeStyle = 'rgba(60,70,40,.5)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(l * .9, 0); g.stroke(); g.restore(); };
+  for (let k = 0; k < 15; k++) { const a = k / 15 * 6.283 + rnd(-.2, .2), L = rnd(60, 98); g.strokeStyle = '#5a4a34'; g.lineWidth = 2; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a) * L, 128 + Math.sin(a) * L); g.stroke(); for (let q = .15; q <= 1; q += .15) for (const e of [-1, 1]) leaf(128 + Math.cos(a) * L * q, 128 + Math.sin(a) * L * q, a + e * rnd(.3, 1.1), rnd(20, 32)); }
+  const d = g.getImageData(0, 0, s, s), D = new Uint8Array(d.data.buffer); for (let i = 0; i < D.length; i += 4) if (D[i + 3] < 8) { D[i] = D[i + 1] = 170; D[i + 2] = 150; } // sin borde negro
+  const t = new THREE.DataTexture(D, s, s); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return surf({ map: t, vertexColors: true, alphaTest: .38, side: THREE.DoubleSide }, { d: [.6, .1, .3, 0], leaf: true, rough: .75 });
+})();
+function canopy(blobs, size = .95) { // blobs: [x, y, z, radio, aplastado, color, hojas]
+  const pos = [], nor = [], uv = [], col = [], idx = [], n = V(), a = V(), b = V(), f = V(), lo = Math.min(...blobs.map(q => q[1] - q[3]));
+  for (const [x, y, z, r, k, c, N] of blobs) for (let i = 0; i < N; i++) {
+    n.set(rnd(-1, 1), rnd(-.75, 1), rnd(-1, 1)).normalize(); const d = r * rnd(.62, 1), px = x + n.x * d, py = y + n.y * d * k, pz = z + n.z * d, s = r * size * rnd(.38, .6);
+    f.copy(n).add(a.set(rnd(-.8, .8), rnd(-.3, .8), rnd(-.8, .8))).normalize(); a.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).cross(f).normalize(); b.crossVectors(f, a);
+    const o = pos.length / 3, v = rnd(.75, 1.2) * (.5 + .5 * clamp(n.y * .5 + .6, 0, 1)) * (.55 + .45 * (d / r)); n.y += .35; n.normalize();
+    for (const [u, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(px + (a.x * u + b.x * w) * s, Math.max(.02, py + (a.y * u + b.y * w) * s), pz + (a.z * u + b.z * w) * s); nor.push(n.x, n.y, n.z); uv.push(u / 2 + .5, w / 2 + .5); col.push(c.r * v, c.g * v, c.b * v); }
+    idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  }
+  const g = new THREE.BufferGeometry(), F = (q, l, m) => g.setAttribute(q, new THREE.Float32BufferAttribute(l, m)); F('position', pos, 3); F('normal', nor, 3); F('uv', uv, 2); F('color', col, 3); g.setIndex(idx); return mesh(g, leafMat, 0, 0, 0);
+}
+const DEEP = new THREE.Color(0x2b3b1b);
+
 // --- Árbol del centro: el tronco cubre y para balas; la copa va por encima de la vista y es solo decorado
 solid(0, 0, 0, .8, 4.4, .8, 'wood');
 {
-  const bark = [0x5b3d26, 0x6a4a30, 0x4e3320].map(c => new THREE.Color(c)), greens = [0x2f6b25, 0x3f8430, 0x54993a, 0x276020, 0x6aad45].map(c => new THREE.Color(c));
+  const bark = [0x6b5440, 0x6e5742, 0x67503c].map(c => new THREE.Color(c)), greens = [0x7d9a50, 0x8fab58, 0x9db765, 0x739048, 0xaabd6c].map(c => new THREE.Color(c));
   const wood = [], leaves = [], up = V(0, 1, 0), q = new THREE.Quaternion(), m = new THREE.Matrix4();
-  const branch = (a, b, r0, r1) => { const d = b.clone().sub(a), l = d.length(); m.compose(a.clone().add(b).multiplyScalar(.5), q.setFromUnitVectors(up, d.divideScalar(l)), V(1, 1, 1)); wood.push({ g: new THREE.CylinderGeometry(r1, r0, l, 8).applyMatrix4(m), c: pick(bark) }); };
+  const branch = (a, b, r0, r1) => { const d = b.clone().sub(a), l = d.length(); m.compose(a.clone().add(b).multiplyScalar(.5), q.setFromUnitVectors(up, d.divideScalar(l)), V(1, 1, 1)); wood.push({ g: new THREE.CylinderGeometry(r1, r0, l, 12).applyMatrix4(m), c: pick(bark) }); };
   branch(V(0, -.1, 0), V(0, .6, 0), .54, .42); branch(V(0, .55, 0), V(.05, 2.4, .04), .42, .34); branch(V(.05, 2.35, .04), V(-.05, 4.6, 0), .34, .22);
   for (let i = 0; i < 6; i++) { const a = i * 1.047 + rnd(-.2, .2), l = rnd(.75, 1.1); branch(V(Math.cos(a) * .25, .3, Math.sin(a) * .25), V(Math.cos(a) * l, -.04, Math.sin(a) * l), .17, .05); } // raíces
   const blobs = [[0, 6.3, 0, 1.9]];
   for (let i = 0; i < 7; i++) { const a = i * .898 + rnd(-.15, .15), d = rnd(1.9, 2.4), y = rnd(4.7, 5.4); blobs.push([Math.cos(a) * d, y, Math.sin(a) * d, rnd(1.25, 1.6)]); branch(V(0, rnd(2.9, 3.7), 0), V(Math.cos(a) * d * .85, y - .3, Math.sin(a) * d * .85), .15, .06); }
   for (let i = 0; i < 4; i++) { const a = i * 1.57 + .5; blobs.push([Math.cos(a) * 1.3, 6.9 + rnd(-.2, .3), Math.sin(a) * 1.3, rnd(1.1, 1.35)]); }
-  const n = V(), z = V(0, 0, 1);
-  for (const [x, y, zz, r] of blobs) {
-    const g = new THREE.IcosahedronGeometry(r * .88, 2), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { n.fromBufferAttribute(p, i); const k = 1 + .09 * Math.sin(n.x * 5 + y) * Math.cos(n.z * 5 + x) + .06 * Math.sin(n.y * 7); p.setXYZ(i, n.x * k, n.y * k * .85, n.z * k); }
-    leaves.push({ g: g.translate(x, y, zz), c: pick(greens.slice(0, 2)) });
-    for (let i = 0; i < (isTouch ? 70 : 110); i++) { // hojas sueltas para que el borde no sea liso
-      n.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(); const s = rnd(.22, .42), at = V(x + n.x * r * .95, y + n.y * r * .82, zz + n.z * r * .95);
-      q.setFromUnitVectors(z, n.clone().add(V(rnd(-.7, .7), rnd(-.2, .9), rnd(-.7, .7))).normalize());
-      leaves.push({ g: new THREE.CircleGeometry(s * .5, 5).applyMatrix4(m.compose(at, q, V(.75, 1.2, 1))), c: pick(greens) });
-    }
-  }
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  mesh(merge(wood), mat, 0, 0, 0); mesh(merge(leaves), mat, 0, 0, 0);
+  for (const [x, y, z, r] of blobs) leaves.push({ g: new THREE.IcosahedronGeometry(r * .6, 2).scale(1, .8, 1).translate(x, y, z), c: DEEP });
+  mesh(merge([...wood, ...leaves]), props3, 0, 0, 0); canopy(blobs.map(([x, y, z, r]) => [x, y, z, r * 1.08, .85, pick(greens), isTouch ? 90 : 190]), .78);
 }
 
 MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su escuadra y lanza una granada por ronda
@@ -285,26 +358,28 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
 // El doble de largo que Gaza. Simétrico por giro: lo que hay a un lado de una base está al otro lado de la otra
 {
   root = new THREE.Group(); root.visible = false; scene.add(root); solids = []; HX = 15; HZ = 56; world.clear();
-  const SH = 6.6, props = new THREE.Group(), cols = {}, C = c => cols[c] ||= flat(c);
-  const box = (c, w, h, d, x, y, z, p = props) => mesh(new THREE.BoxGeometry(w, h, d), C(c), x, y, z, p);
+  const SH = 6.6, props = new THREE.Group(), cols = {}, SHINE = { .06: [0x1a222b, 0x161c23, 0x26323e, 0x46606f, 0x4f9a84], .22: [0xf2f2ef, 0x17181c, 0xc4141c, 0xe6e6e2, 0x2f8f7a, 0xd98a1f, 0xf3f1ea, 0xb01e1a, 0xe0221c, 0xfdf6e0], .45: [0x1e2024, 0x292b30, 0x111215, 0x0c0c0e] };
+  const METAL = [0x8d9298, 0xc6cad0, 0xa9adb3, 0xb4bac0, 0x8e979f, 0x858b92, 0x8b9198, 0xcfd4d8, 0xaab0b6, 0xd5d9dd, 0xdfe3e6, 0x6d675c, 0x8a8172, 0xa89a80, 0x6b727a];
+  const C = c => cols[c] ||= METAL.includes(c) ? flat(c, { metalness: .75, roughness: .36 }) : flat(c, { roughness: +(Object.keys(SHINE).find(k => SHINE[k].includes(c)) || .82) });
+  const box = (c, w, h, d, x, y, z, p = props) => mesh(Math.min(w, h, d) < .05 || isTouch && Math.max(w, h, d) < .6 ? new THREE.BoxGeometry(w, h, d) : boxG(w, h, d), C(c), x, y, z, p);
   const cyl = (c, a, b, h, x, y, z, p = props, n = 12) => mesh(new THREE.CylinderGeometry(a, b, h, n), C(c), x, y, z, p);
   const ball = (c, r, x, y, z, p = props) => mesh(new THREE.IcosahedronGeometry(r, 1), C(c), x, y, z, p);
 
   // Asfalto con sus rayas pintadas en la textura, y pasto a los dos lados
   const road = tex(1024, (g, s) => {
-    const X = m => (m + SH) / (2 * SH) * s; g.fillStyle = '#5c5d62'; g.fillRect(0, 0, s, s); speckle(g, s, 9000, ['#3e3f43', '#7b7c82', '#4c4d52', '#8b8b90'], 4);
+    const X = m => (m + SH) / (2 * SH) * s; g.fillStyle = '#5f5e5c'; g.fillRect(0, 0, s, s); blots(g, s, 40, ['40,40,42', '128,124,118'], 40, 160, .2); speckle(g, s, 42000, ['#37373a', '#85837f', '#474749', '#a09d97'], 2.6);
     for (const m of [-2.5, 2.5]) for (const d of [-.8, .8]) { const G = g.createLinearGradient(X(m + d - .45), 0, X(m + d + .45), 0); G.addColorStop(0, 'rgba(25,25,28,0)'); G.addColorStop(.5, 'rgba(25,25,28,.2)'); G.addColorStop(1, 'rgba(25,25,28,0)'); g.fillStyle = G; g.fillRect(X(m + d - .45), 0, s * .07, s); }
-    g.fillStyle = '#8d8a80'; g.fillRect(0, 0, X(-5.6), s); g.fillRect(X(5.6), 0, s, s); g.save(); speckle(g, s, 1200, ['#6b685f', '#b1ada0'], 4); g.restore();
-    g.fillStyle = '#eeeeea'; for (const m of [-5.1, 5.1]) g.fillRect(X(m - .08), 0, X(.16) - X(0), s);
-    g.fillStyle = '#f0a818'; for (const m of [-.17, .17]) g.fillRect(X(m - .06), 0, X(.12) - X(0), s);
-    speckle(g, s, 2500, ['#5c5d62', '#494a4e'], 3);
+    g.fillStyle = '#8a8375'; g.fillRect(0, 0, X(-5.6), s); g.fillRect(X(5.6), 0, s, s); g.save(); speckle(g, s, 1200, ['#6b685f', '#b1ada0'], 4); g.restore();
+    g.fillStyle = '#d9d8d2'; for (const m of [-5.1, 5.1]) g.fillRect(X(m - .08), 0, X(.16) - X(0), s);
+    g.fillStyle = '#cf9a2c'; for (const m of [-.17, .17]) g.fillRect(X(m - .06), 0, X(.12) - X(0), s);
+    speckle(g, s, 15000, ['#5f5e5c', '#4a4a4b', '#4a4a4b'], 3.4); // pintura gastada
     g.strokeStyle = 'rgba(30,30,33,.55)'; g.lineWidth = 2; for (let i = 0; i < 5; i++) { let x = rnd(X(-4.8), X(4.8)), y = rnd(s * .1, s * .5); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) g.lineTo(x += rnd(-22, 22), y += rnd(8, 34)); g.stroke(); }
   });
   const grass = tex(512, (g, s) => {
-    g.fillStyle = '#4f8a2c'; g.fillRect(0, 0, s, s); speckle(g, s, 2600, ['#3b7020', '#6ca63c', '#2f5f1a', '#86b84a'], 14);
-    for (let i = 0; i < 5200; i++) { const x = rnd(s), y = rnd(s), l = rnd(5, 15), a = rnd(-.6, .6) - 1.57; g.strokeStyle = pick(['#3f7a22', '#68a838', '#82bd4c', '#2e5f18', '#578f2e']); g.lineWidth = rnd(1, 2.4); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+    g.fillStyle = '#5c6b35'; g.fillRect(0, 0, s, s); blots(g, s, 50, ['74,92,40', '126,118,72', '58,72,32', '110,96,62'], 20, 80, .4);
+    for (let i = 0; i < 9000; i++) { const x = rnd(s), y = rnd(s), l = rnd(5, 15), a = rnd(-.6, .6) - 1.57; g.strokeStyle = pick(['#4d6a2a', '#77893f', '#93994f', '#39501f', '#5f7a34', '#a39a5c']); g.lineWidth = rnd(1, 2.4); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
   });
-  const ground = (map, x0, x1, tw) => { const w = x1 - x0, L = 1000, g = new THREE.PlaneGeometry(w, L), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * w / tw, uv.getY(i) * L / tw); const m = mesh(g, new THREE.MeshLambertMaterial({ map }), (x0 + x1) / 2, 0, 0); m.rotation.x = -Math.PI / 2; m.castShadow = false; };
+  const ground = (map, x0, x1, tw) => { const w = x1 - x0, L = 1000, g = new THREE.PlaneGeometry(w, L), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * w / tw, uv.getY(i) * L / tw); const m = mesh(g, surf({ map }, map === road ? { d: [.9, .3, .4, .35], bump: 2.2, rough: .88 } : { d: [.35, .2, .6, .3], bump: 1.6, rough: 1 }), (x0 + x1) / 2, 0, 0); m.rotation.x = -Math.PI / 2; m.castShadow = false; };
   ground(road, -SH, SH, SH * 2); ground(grass, SH, 500, 5); ground(grass, -500, -SH, 5);
 
   // Barrera de contención de acero: doble viga ondulada con postes. Encima, un tope invisible para que nadie salte fuera
@@ -415,7 +490,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     rim(g, .86, -1.45, .37, 5, SV, 0x2a2c30, true); rim(g, .87, 1.38, .38, 5, SV, 0x2a2c30, true);
   };
   const mamba = (g, c) => { // blindado 4x4 negro, anguloso, con torreta en el techo
-    const K = 0x15171a, P = 0x4a4e55, E = 0x646a72, GL = 0x46606f, ST = 0x858b92, W = [-1.88, 1.72], AR = W.map(z => [z, .54, .68]);
+    const K = 0x111215, P = 0x292b30, E = 0x464a51, GL = 0x46606f, ST = 0x858b92, W = [-1.88, 1.72], AR = W.map(z => [z, .54, .68]);
     side(g, c, [[-2.55, .66], [2.78, .66], [2.86, 1.3], [2.8, 1.44], [-1.36, 1.44], [-2.72, 1.24], [-2.78, .95]], 1.72, 0, AR); box(K, 1.4, .4, 5, 0, .7, 0, g); // bajos y cofre
     side(g, c, [[-1.42, .66], [2.78, .66], [2.86, 1.3], [2.82, 1.46], [-1.42, 1.46]], 2.02, 0, [AR[1]]); // costados
     side(g, c, [[-1.4, 1.42], [2.82, 1.42], [2.66, 2.16], [2.5, 2.24], [-.5, 2.24], [-.66, 2.18]], 1.8); // cabina blindada
@@ -459,7 +534,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     const n = type === 'combi' ? 2.3 : 2.15; for (const s of [-1, 1]) { box(0xfff3c8, .3, .16, .04, s * .62, .72, -n, g); box(0xc0241c, .26, .16, .04, s * .66, .72, n, g); } for (const s of [-1, 1]) box(0x8b9198, 1.8, .14, .1, 0, .43, s * n, g);
   };
   for (const s of [-1, 1]) { const t = s < 0; car('troca', 3 * s, 15 * s, t ? 0xf2f2ef : 0x17181c, t); car('combi', -2.9 * s, 27 * s, t ? 0x2f8f7a : 0xd98a1f, !t); car(t ? 'sedan' : 'deportivo', 2.7 * s, 40 * s, t ? 0xe6e6e2 : 0xc4141c, t); }
-  car('mamba', 1.85, 50.4, 0x383b41, true, true); // barrera en la salida de los Aliados: tapa los tiros del jefe
+  car('mamba', 1.85, 50.4, 0x1e2024, true, true); // barrera en la salida de los Aliados: tapa los tiros del jefe
   { // Tráiler atravesado en el centro: la caja calcinada es una barrera baja. Se dispara por encima, pero no se puede saltar
     const BURNT = [0x1a1918, 0x242120, 0x2f2a27, 0x3a2f29, 0x5e3521, 0x74432a], ash = 0x6d6965, soot = () => pick(BURNT), TOP = 1.25;
     const bit = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0, c = soot()) => { const q = box(c, w, h, d, x, y, z); q.rotation.set(rx, ry, rz); return q; };
@@ -525,24 +600,24 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     for (const y of [5.35, 6.25]) box(0x26262a, 17.4, .16, .2, 0, y, z); box(0x0b4f35, 9.6, 1.9, .12, 0, 5.8, z); for (const x of [-5.1, 5.1]) box(0x5a3325, .7, 2, .2, x, 5.8, z); solid(0, 4.8, z, 10.9, 2, .24, 'metal');
     for (const s of [-1, 1]) sign(9.5, 1.86, 0, 5.8, z + s * .135, s > 0 ? 0 : Math.PI, 0, 1 - 968 / 1024, 1, 1 - 768 / 1024);
   }
-  bake(props).castShadow = true; root.add(props);
-  mesh(merge(signs), new THREE.MeshLambertMaterial({ map: atlas }), 0, 0, 0).castShadow = false;
+  bake(props, [], props3).castShadow = true; root.add(props);
+  mesh(merge(signs), surf({ map: atlas }, { d: [.8, .08, .25, .05], rough: .55 }), 0, 0, 0).castShadow = false;
 
   // Vegetación: matas bajas dentro (no tapan a nadie), arbustos y árboles detrás de la barrera
   { const p = [], n = [], ix = []; for (let i = 0; i < 5; i++) { const a = i * 1.257, x = Math.cos(a) * .1, z = Math.sin(a) * .1, tx = Math.cos(a) * .24, tz = Math.sin(a) * .24, k = p.length / 3; p.push(x - z * .3, 0, z + x * .3, x + z * .3, 0, z - x * .3, tx, rnd(.7, 1), tz); for (let q = 0; q < 3; q++) n.push(0, 1, 0); ix.push(k, k + 1, k + 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix);
-    const N = isTouch ? 900 : 2200, im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), N), o = new THREE.Object3D(), c = new THREE.Color();
-    for (let i = 0; i < N; i++) { const out = i % 4 === 0, x = pick([-1, 1]) * (out ? rnd(HX + .4, HX + 7) : rnd(SH + .15, HX - .1)), k = out ? rnd(.4, .9) : rnd(.13, .3); o.position.set(x, 0, rnd(-HZ - 4, HZ + 4)); o.rotation.y = rnd(6.28); o.scale.set(k * 1.3, k, k * 1.3); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHSL(rnd(.24, .3), rnd(.45, .65), rnd(.26, .42))); }
+    const N = isTouch ? 1100 : 4200, im = new THREE.InstancedMesh(g, surf({ color: 0xffffff, side: THREE.DoubleSide }, { leaf: true, rough: 1 }), N), o = new THREE.Object3D(), c = new THREE.Color();
+    for (let i = 0; i < N; i++) { const out = i % 4 === 0, x = pick([-1, 1]) * (out ? rnd(HX + .4, HX + 7) : rnd(SH + .15, HX - .1)), k = out ? rnd(.4, .9) : rnd(.13, .3); o.position.set(x, 0, rnd(-HZ - 4, HZ + 4)); o.rotation.y = rnd(6.28); o.scale.set(k * 1.3, k, k * 1.3); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHSL(rnd(.17, .26), rnd(.28, .45), rnd(.2, .36))); }
     im.receiveShadow = true; im.frustumCulled = false; root.add(im); }
-  const green = [0x3f7d2b, 0x4f9135, 0x35701f, 0x5f9f3c, 0x2c5f1d].map(c => new THREE.Color(c)), bark = new THREE.Color(0x5b4330), veg = [], v = V();
-  const bush = (x, y, z, r, f = .8) => { const g = new THREE.IcosahedronGeometry(r, isTouch ? 1 : 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + .12 * Math.sin(v.x * 7 / r + x) * Math.cos(v.z * 6 / r + z) + .08 * Math.sin(v.y * 9 / r); p.setXYZ(i, v.x * k, v.y * k * f, v.z * k); } veg.push({ g: g.translate(x, y, z), c: pick(green) }); };
+  const green = [0x7f9a4e, 0x93a85a, 0x718c45, 0xa5b063, 0x6a8442].map(c => new THREE.Color(c)), bark = new THREE.Color(0x5b4330), veg = [], v = V();
+  const crowns = [], bush = (x, y, z, r, f = .8) => { veg.push({ g: new THREE.IcosahedronGeometry(r * .62, 1).scale(1, f, 1).translate(x, y, z), c: DEEP }); crowns.push([x, y, z, r * 1.08, f, pick(green), isTouch ? 26 : 62]); };
   const tree = (x, z, k) => { veg.push({ g: new THREE.CylinderGeometry(.13 * k, .24 * k, 2.6 * k, 7).translate(x, 1.3 * k, z), c: bark }); for (let i = 0; i < 4; i++) { const a = i * 1.57 + rnd(.8); bush(x + Math.cos(a) * 1.15 * k, rnd(2.7, 3.4) * k, z + Math.sin(a) * 1.15 * k, rnd(1.05, 1.4) * k, .72); } bush(x, 3.9 * k, z, 1.3 * k, .75); };
   for (const s of [-1, 1]) {
     for (let i = 0; i < 24; i++) bush(s * rnd(HX + 1.8, HX + 5), .3, (i / 23 - .5) * 128 + rnd(-2, 2), rnd(.7, 1.5));
     for (let i = 0; i < 11; i++) tree(s * rnd(HX + 5, HX + 13), (i / 10 - .5) * 136 + rnd(-4, 4), rnd(.9, 1.7));
     for (let i = 0; i < 7; i++) { bush(rnd(SH + 1, HX + 8) * pick([-1, 1]), .3, s * rnd(HZ + 2, HZ + 9), rnd(.8, 1.4)); tree(pick([-1, 1]) * rnd(9, 26), s * rnd(HZ + 8, HZ + 46), rnd(1, 1.8)); }
   }
-  mesh(merge(veg), painted, 0, 0, 0);
+  mesh(merge(veg), props3, 0, 0, 0); canopy(crowns, 1.15);
 
   MAPS.carretera = addMap({ name: 'México', street: true, boss: V(0, 3.35 - 1.45, -50.55), // el jefe: solo la cabeza sobresale
      sun: 62, orbit: [21, 13, 48], shot: [7.5, 6.2, 53, -1, 1.5, 18],
@@ -628,9 +703,9 @@ const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
     for (const l of lamps) if (l.r) list.push({ g: new THREE.PlaneGeometry(l.r * 2, l.r * 2 * (l.k || 1)).rotateX(-Math.PI / 2).translate(l.px ?? l.x, .035, l.pz ?? l.z), c: C.clone().set(l.c) });
     const m = mesh(merge(list), poolMat, 0, 0, 0, g, false); m.receiveShadow = false; m.renderOrder = 1;
     for (const big of [true, false]) { const L = lamps.filter(l => (l.s !== 0) === big); if (!L.length) continue; const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(L.flatMap(l => [l.x, l.y, l.z]), 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(L.flatMap(l => { C.set(l.c); return [C.r, C.g, C.b]; }), 3)); const o = new THREE.Points(q, haloMat(big ? 3.2 : 1.1)); o.renderOrder = 2; o.frustumCulled = false; g.add(o); }
-    if (fixtures.children.length) { map.root.add(fixtures); bake(fixtures).castShadow = true; }
+    if (fixtures.children.length) { map.root.add(fixtures); bake(fixtures, [], props3).castShadow = true; }
   };
-  const part = (g, c, w, hh, d, x, y, z, rz = 0) => { const q = mesh(new THREE.BoxGeometry(w, hh, d), flat(c), x, y, z, g); q.rotation.z = rz; return q; }, STEEL = 0x3b3f45, WARM = 0xffc27a, WHITE = 0xdfe9ff, LED = 0xfff0cc;
+  const part = (g, c, w, hh, d, x, y, z, rz = 0) => { const q = mesh(boxG(w, hh, d), flat(c), x, y, z, g); q.rotation.z = rz; return q; }, STEEL = 0x3b3f45, WARM = 0xffc27a, WHITE = 0xdfe9ff, LED = 0xfff0cc;
   MAPS.gaza.lamps = []; // Gaza solo tiene la luz de la luna
   { // México: postes tras la valla, un foco en cada puesto, faros encendidos y brasas en el tráiler
     const f = new THREE.Group(), L = [];
@@ -653,12 +728,23 @@ const MOON = V(.5, .62, -.42).normalize(), NEAR = isTouch ? 3 : 6;
   };
   night.slots = Array.from({ length: NEAR }, () => { const l = new THREE.PointLight(0xffffff, 0, 22, 2); l.visible = false; scene.add(l); return { l, lamp: null, k: 0 }; });
 }
+// Reflejos y luz de relleno: una esfera de cielo, horizonte y suelo por mapa y hora
+const envs = {}, pmrem = HD && new THREE.PMREMGenerator(renderer);
+function envFrom(stops, glow) {
+  const c = document.createElement('canvas'), W = c.width = 512, H = c.height = 256, g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, H); stops.forEach(([o, s]) => q.addColorStop(o, s)); g.fillStyle = q; g.fillRect(0, 0, W, H);
+  if (glow) { const [d, col, R] = glow, x = (Math.atan2(d.z, d.x) / 6.2832 + .5) * W, y = Math.acos(d.y) / Math.PI * H, G = g.createRadialGradient(x, y, 0, x, y, R); G.addColorStop(0, col); G.addColorStop(.25, col); G.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = G; g.fillRect(0, 0, W, H * .5); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; const e = pmrem.fromEquirectangular(t).texture; t.dispose(); return e;
+}
+function setEnv() {
+  if (!HD) return; const on = night.on, k = cur.name + on, soil = cur.street ? on ? '#14161c' : '#6c6a58' : on ? '#171a24' : '#94785a';
+  scene.environment = vmScene.environment = envs[k] ||= envFrom(on ? [[0, '#0a1230'], [.44, '#22335c'], [.5, '#3a4a74'], [.515, soil], [1, soil]] : [[0, '#3d78ba'], [.3, '#6fa6da'], [.46, '#c3daee'], [.5, '#e4ecf0'], [.515, soil], [1, soil]], on ? [MOON, 'rgba(200,214,255,.9)', 20] : [SUN, '#fff6e4', 34]);
+}
 function setNight(on) {
   if (on && !night.sky) night.make();
-  night.on = on; scene.background = on ? night.sky : daySky; if (night.moon) night.moon.visible = night.stars.visible = on;
-  sky.color.setHex(on ? 0x8ea6e6 : 0xe4e6ec); sky.groundColor.setHex(on ? 0x3a4060 : 0xb8b4b0); const lit = cur.lamps.length > 0; sky.intensity = on ? lit ? .85 : 1.9 : 1.7; // sin lámparas, la luna alumbra más
-  sun.color.setHex(on ? 0xa9c1ff : 0xfff0de); sun.intensity = on ? lit ? 1.15 : 2.1 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
-  scene.fog.color.setHex(on ? 0x18264c : 0x96cdf5); scene.fog.near = on ? 60 : 90; scene.fog.far = on ? 230 : 260; vmSky.intensity = on ? .8 : 2.2; vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffc49a);
+  night.on = on; setEnv(); scene.background = on ? night.sky : daySky; if (night.moon) night.moon.visible = night.stars.visible = on;
+  sky.color.setHex(on ? 0x8ea6e6 : 0xf2ece4); sky.groundColor.setHex(on ? 0x3a4060 : 0xb8b4b0); const lit = cur.lamps.length > 0; sky.intensity = (on ? lit ? .85 : 1.9 : 1.7) * (HD ? on ? .85 : .62 : 1); // sin lámparas, la luna alumbra más
+  sun.color.setHex(on ? 0xa9c1ff : 0xffe9cc); sun.intensity = on ? lit ? 1.15 : 2.1 : HD ? 3.7 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
+  scene.fog.color.setHex(on ? 0x18264c : 0xa9cdea); scene.fog.near = on ? 60 : 45; scene.fog.far = on ? 230 : 250; vmSky.intensity = (on ? .8 : 2.2) * (HD ? .5 : 1); vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffe4c8);
   for (const k in MAPS) if (MAPS[k].night) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on && cur.lamps.length > 0; s.l.intensity = 0; s.lamp = null; s.k = 0; } dirty = 2;
 }
 function rollNight() { // al azar, pero nunca más de dos rondas seguidas iguales
@@ -673,13 +759,21 @@ function moveNight(dt) {
     s.l.intensity = s.lamp ? s.lamp.I * s.k * (s.lamp.ember ? .8 + Math.sin(now * 9) * .12 + Math.sin(now * 23) * .08 : 1) : 0;
   }
 }
+// Sombra de contacto: el suelo se oscurece junto a muros, coches y sacos
+for (const id in MAPS) {
+  const m = MAPS[id], K = isTouch ? 4 : 6, W = (m.HX * 2 + 2) * K, H = (m.HZ * 2 + 2) * K, c = document.createElement('canvas'), g = c.getContext('2d'), L = m.solids.filter(b => b.kind !== 'gap' && b.y0 < .3 && b.y1 > .25); c.width = W; c.height = H;
+  const D = g.createImageData(W, H);
+  for (const b of L) { const k = Math.min(1, (b.y1 - b.y0) / 1.2), R = .35 + .75 * k, X = v => (v + m.HX + 1) * K, Z = v => (v + m.HZ + 1) * K; for (let j = Math.max(0, Z(b.z0 - R * 2) | 0); j < Math.min(H, Z(b.z1 + R * 2)); j++) for (let i = Math.max(0, X(b.x0 - R * 2) | 0); i < Math.min(W, X(b.x1 + R * 2)); i++) { const x = (i + .5) / K - m.HX - 1, z = (j + .5) / K - m.HZ - 1, d = Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)), q = (j * W + i) * 4 + 3; D.data[q] = 255 - (255 - D.data[q]) * (1 - .62 * k * Math.exp(-d * 2.2 / R) * clamp(2 - d / R, 0, 1)); } }
+  g.putImageData(D, 0, 0); const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  const q = mesh(new THREE.PlaneGeometry(m.HX * 2 + 2, m.HZ * 2 + 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: 0x0a0806, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 0, .008, 0, m.root, false); q.renderOrder = -1;
+}
 let NX, NZ, free, prev, cur = null, baked = false;
 function useMap(id) {
   if (cur === MAPS[id]) return; cur = MAPS[id];
   ({ HX, HZ, solids } = cur); NX = HX * 2; NZ = HZ * 2; prev = new Int32Array(NX * NZ);
   if (!cur.free) { cur.free = new Uint8Array(NX * NZ); for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) cur.free[z * NX + x] = blocked(x - HX + .5, .1, z - HZ + .5, STAND) ? 0 : 1; }
   free = cur.free; for (const k in MAPS) MAPS[k].root.visible = MAPS[k] === cur;
-  const c = sun.shadow.camera, q = cur.sun; Object.assign(c, { left: -q, right: q, top: q * .9, bottom: -q * .9 }); c.updateProjectionMatrix(); baked = false; // sus sombras se calculan al dibujarlo
+  const c = sun.shadow.camera, q = cur.sun; Object.assign(c, { left: -q, right: q, top: q * .9, bottom: -q * .9 }); c.updateProjectionMatrix(); baked = false; setEnv(); // sus sombras se calculan al dibujarlo
 }
 useMap('gaza');
 const cell = (x, z) => clamp(Math.floor(z + HZ), 0, NZ - 1) * NX + clamp(Math.floor(x + HX), 0, NX - 1);
@@ -711,8 +805,8 @@ function clearWalk(a, b) {
 
 // ---------- Modelos ----------
 function gunModel(id, open = false) { // open: bípode desplegado, para la portada
-  const g = new THREE.Group(), wood = flat(0xa4562a, { roughness: .5 }), steel = flat(0x35333f, { metalness: .6, roughness: .38 }), sight = flat(0xff1010, { emissive: 0x900000 }), edge = flat(0x6d6a7a, { metalness: .6, roughness: .35 });
-  const b = (m, w, h, d, x, y, z, rx = 0, p = g) => { const q = mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, p); q.rotation.x = rx; return q; };
+  const g = new THREE.Group(), wood = flat(0x7d4a2b, { roughness: .5 }), steel = flat(0x313236, { metalness: .6, roughness: .38 }), sight = flat(0xff1010, { emissive: 0x900000 }), edge = flat(0x5b5d63, { metalness: .6, roughness: .35 });
+  const b = (m, w, h, d, x, y, z, rx = 0, p = g) => { const q = mesh(boxG(w, h, d), m, x, y, z, p); q.rotation.x = rx; return q; };
   const c = (m, r, l, x, y, z, r2 = r) => { const q = mesh(new THREE.CylinderGeometry(r2, r, l, 12), m, x, y, z, g); q.rotation.x = -Math.PI / 2; return q; };
   const mag = new THREE.Group(); g.add(mag); g.userData.mag = mag;
   if (id === 'ak') {
@@ -756,7 +850,9 @@ function gunModel(id, open = false) { // open: bípode desplegado, para la porta
 }
 const gunGeo = {}, botGun = id => gunGeo[id] ||= bake(gunModel(id)).geometry;
 // Sombra redonda bajo cada personaje: evita recalcular todo el mapa de sombras en cada fotograma
-const shadeGeo = new THREE.CircleGeometry(.46, 20).rotateX(-Math.PI / 2), shadeMat = new THREE.MeshBasicMaterial({ color: 0x0c0c14, transparent: true, opacity: .38, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+// Silueta aplastada contra el suelo en la dirección del sol; la plantilla evita que se sume sobre sí misma
+const castMat = new THREE.MeshBasicMaterial({ color: 0x0b0a0c, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+const shadeGeo = new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), shadeMat = new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(.35, 'rgba(255,255,255,.75)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), color: 0x0a090a, transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 const SKIN = [0xb67f5c, 0xc99470], HOODIE = 0x34343c;
 // Palestina negra: rejilla de rombos y franjas en gris claro
 const scarfTex = tex(256, (g, s) => {
@@ -781,30 +877,45 @@ const skullTex = tex(512, (g, s) => {
   g.lineWidth = X(.007); for (const c of [[.44, .2, .46, .26, .43, .31, .45, .35], [.69, .18, .66, .24, .7, .28], [.33, .84, .36, .8, .35, .77], [.62, .87, .6, .82, .63, .8]]) { g.beginPath(); g.moveTo(X(c[0]), X(c[1])); for (let i = 2; i < c.length; i += 2) g.lineTo(X(c[i]), X(c[i + 1])); g.stroke(); } // grietas
   g.restore(); face(); g.strokeStyle = '#08080a'; g.lineWidth = X(.012); g.stroke();
 });
-const skullMat = new THREE.MeshLambertMaterial({ map: skullTex });
-const scarfMat = new THREE.MeshLambertMaterial({ map: scarfTex });
+const skullMat = surf({ map: skullTex }, { d: [3, .15, .2, .1], rough: .6 });
+const scarfMat = surf({ map: scarfTex }, { d: [3, .35, .3, .4], bump: 1.5, rough: 1 });
 function rose(r) { // emblema del juego: rosa de los vientos de cuatro puntas
   const q = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .3 : r; q[i ? 'lineTo' : 'moveTo'](Math.sin(a) * d, Math.cos(a) * d); } return new THREE.ShapeGeometry(q);
 }
 // Cuadros propios en beige, negro, crema y rojo para la ropa de los enemigos de México
-const plaidMat = new THREE.MeshLambertMaterial({ map: tex(256, (g, s) => {
+const plaidMat = surf({ map: tex(256, (g, s) => {
   g.fillStyle = '#c9a26a'; g.fillRect(0, 0, s, s);
   for (const flip of [0, 1]) { g.save(); if (flip) { g.translate(s, 0); g.rotate(Math.PI / 2); }
     for (const [x, w, c] of [[18, 40, 'rgba(38,34,30,.62)'], [62, 26, 'rgba(246,238,220,.75)'], [92, 40, 'rgba(38,34,30,.62)'], [186, 13, 'rgba(196,38,34,.8)'], [226, 7, 'rgba(246,238,220,.6)']]) { g.fillStyle = c; g.fillRect(x, 0, w, s); } g.restore(); }
   g.fillStyle = 'rgba(0,0,0,.06)'; for (let i = 0; i < s; i += 4) g.fillRect(0, i, s, 1.5);
-}) });
+}) }, { d: [2.6, .35, .4, .5], rough: .95 });
 const uvs = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
 function soldier(team, civil = false, boss = false, chief = false, skull = false) { // civil: enemigos vestidos de calle; el jefe va sin casco
   const g = new THREE.Group(), ally = !team, street = !ally && civil, skin = flat(SKIN[team]), plaid = [];
   const check = (geo, x, y, z, p) => { let q = plaid.find(o => o.parent === p); if (!q) { q = new THREE.Group(); p.add(q); plaid.push(q); } return mesh(geo, M.white, x, y, z, q); };
   const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : street ? 0x2a4670 : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
-  const box = (m, w, h, d, x, y, z, p) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, p);
+  const box = (m, w, h, d, x, y, z, p) => mesh(boxG(w, h, d), m, x, y, z, p);
   const tube = (m, a, b, h, y, p, sz = .75) => { const q = mesh(new THREE.CylinderGeometry(a, b, h, 14), m, 0, y, 0, p); q.scale.z = sz; return q; };
+  // Cuerpo de revolución con pliegues de tela. pts: [radio, altura] de abajo arriba
+  const lathe = (pts, sz = 1, fold = .03) => {
+    const o = new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(q => new THREE.Vector2(...q))).getPoints(isTouch ? 10 : 18).map(q => q.setX(Math.max(.001, q.x))), isTouch ? 12 : 18), P = o.attributes.position, s0 = rnd(6);
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), a = Math.atan2(x, z), k = 1 + fold * (Math.sin(y * 46 + Math.sin(a * 2 + s0) * 2.4) * .6 + Math.sin(a * 5 + y * 17 + s0) * .4) * (1 - Math.cos(a) * .2); P.setXYZ(i, x * k, y, z * k * sz); } o.computeVertexNormals(); return o;
+  };
+  // Segmento de brazo de a hasta b, con las puntas redondeadas
+  const seg = (a, b, r0, r1, fold) => { const L = a.distanceTo(b), o = lathe([[.001, -r0 * .9], [r0 * .82, -r0 * .5], [r0, 0], [(r0 + r1) / 2 * 1.03, L * .5], [r1, L], [r1 * .8, L + r1 * .5], [.001, L + r1 * .85]], 1, fold); return o.applyMatrix4(new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1))); };
+  const TORSO = [[.25, -.03], [.27, .02], [.252, .1], [.246, .25], [.25, .38], [.25, .45], [.205, .535], [.095, .61]];
   const up = new THREE.Group(); up.position.y = .82; g.add(up);
-  if (!street) tube(cloth, .2, .27, .62, .28, up);
+  if (!street) mesh(lathe(TORSO, .68, .022), cloth, 0, 0, 0, up);
   const head = new THREE.Group(); head.position.y = .76; up.add(head);
   const scarfH = new THREE.Group(), scarfB = new THREE.Group(), maskG = new THREE.Group();
-  const eyes = () => { for (const s of [-1, 1]) { box(white, .038, .018, .01, s * .05, .03, -.166, head); box(M.dark, .016, .02, .012, s * .05, .03, -.168, head); box(M.dark, .05, .01, .012, s * .05, .056, -.166, head); } };
+  const ball = (m, a, x, y, z, p, sx = 1, sy = 1, sz = 1) => { const q = mesh(new THREE.SphereGeometry(a, 12, 9), m, x, y, z, p); q.scale.set(sx, sy, sz); return q; };
+  const eyes = (z = -.14) => { const iris = flat(0x2a1a10, { roughness: .1 }), eye = flat(0xe9e4dc, { roughness: .15 }), lid = flat(new THREE.Color(SKIN[team]).multiplyScalar(.82)), hair = flat(0x1d1512, { roughness: 1 });
+    for (const s of [-1, 1]) { ball(eye, .0175, s * .05, .03, z, head); ball(iris, .0095, s * .05, .029, z - .0105, head); ball(lid, .0195, s * .05, .0385, z + .0015, head, 1.12, .72, 1); const b = box(hair, .05, .011, .014, s * .052, .06, z - .008, head); b.rotation.set(-.2, s * .3, s * -.1); } };
+  const face = () => { // mandíbula, nariz, labios y orejas
+    const lip = flat(new THREE.Color(SKIN[team]).multiply(new THREE.Color(0xd99a8c))); ball(skin, .118, 0, -.07, -.03, head, .95, .88, .98); ball(skin, .03, 0, -.14, -.115, head, 1.25, .8, .8);
+    ball(skin, .017, 0, .018, -.158, head, .8, 1.9, .9); ball(skin, .019, 0, -.012, -.17, head, 1, .85, 1); for (const s of [-1, 1]) { ball(skin, .012, s * .015, -.016, -.16, head); ball(skin, .032, s * .147, .005, .005, head, .4, 1, .7); ball(skin, .04, s * .068, -.02, -.118, head, 1, .8, .7); }
+    ball(lip, .024, 0, -.063, -.139, head, 1.15, .28, .6); ball(lip, .022, 0, -.076, -.136, head, 1.05, .34, .6);
+  };
   const helmet = flags => { // casco táctico negro: concha con orejeras, rieles, montura frontal, correas y bandera de México a cada lado
     const shell = flat(0x222226), rail = flat(0x121214), felt = flat(0x34343a), HY = .055;
     const dome = mesh(new THREE.SphereGeometry(.188, 20, 10, 0, 6.3, 0, 1.6), shell, 0, HY, .008, head); dome.scale.set(.98, 1, 1.06);
@@ -845,7 +956,7 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
     // Cabeza envuelta: solo queda libre la franja de los ojos
     head.add(scarfH); up.add(scarfB);
     mesh(new THREE.SphereGeometry(.18, 18, 12), M.white, 0, 0, .01, scarfH);
-    box(skin, .2, .07, .05, 0, .032, -.14, head); eyes();
+    box(skin, .2, .07, .05, 0, .032, -.138, head); eyes(-.155); ball(skin, .016, 0, .012, -.168, head, .8, 1.7, .9);
     const brow = mesh(new THREE.TorusGeometry(.165, .034, 8, 20), M.white, 0, .09, 0, scarfH); brow.rotation.x = 1.42;
     const wrap = mesh(new THREE.SphereGeometry(.17, 16, 10), M.white, 0, -.075, -.03, scarfH); wrap.scale.set(1, .62, 1);
     const knot = mesh(new THREE.SphereGeometry(.05, 8, 6), M.white, .1, .08, .16, scarfH); knot.scale.y = .8;
@@ -856,13 +967,13 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   } else if (street) {
     // Camisa a cuadros con cuello y botones, y cinturón
     const navy = flat(0x1f2a4a), tan = flat(0xa9683a), gold = flat(0xd9b45a), hair = flat(0x1d1512), cream = flat(0xe9dcc0);
-    check(uvs(new THREE.CylinderGeometry(.2, .255, .6, 14), 3, 1.25), 0, .3, 0, up).scale.z = .75;
+    check(uvs(lathe(TORSO, .68, .02), 3, 1.25), 0, 0, 0, up);
     tube(tan, .262, .262, .085, .0, up); tube(navy, .266, .266, .05, .0, up); box(gold, .085, .075, .02, 0, 0, -.203, up); box(tan, .05, .042, .024, 0, 0, -.204, up);
     box(flat(0xb98f58), .035, .5, .012, 0, .31, -.176, up).rotation.x = -.07; for (let i = 0; i < 5; i++) box(cream, .014, .014, .012, 0, .12 + i * .095, -.193 + i * .0068, up);
     for (const s of [-1, 1]) { const c = check(uvs(new THREE.BoxGeometry(.12, .075, .03), .5, .3), s * .062, .575, -.115, up); c.rotation.set(-.35, s * .35, s * .45); }
     // Cabeza: pelo corto con flequillo recto bajo el casco
-    mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); box(skin, .03, .04, .03, 0, -.005, -.17, head); box(flat(0x9c5a48), .055, .012, .01, 0, -.075, -.152, head);
-    for (const s of [-1, 1]) { box(skin, .025, .055, .04, s * .15, .0, 0, head); box(hair, .03, .02, .012, s * .05, .058, -.163, head); }
+    mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); face();
+    
     mesh(new THREE.SphereGeometry(.16, 16, 10, 0, 6.3, 0, 1.75), hair, 0, .012, .018, head); box(hair, .22, .03, .04, 0, .078, -.135, head);
     if (!boss) {
       helmet(true);
@@ -886,7 +997,7 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
     const disc = mesh(new THREE.CircleGeometry(.075, 20), blue, 0, .395, -.196, up); disc.rotation.y = Math.PI;
     const mark = mesh(rose(.066), white, 0, .395, -.2, up); mark.rotation.y = Math.PI;
     box(gear, .3, .3, .12, 0, .34, .23, up); box(white, .3, .04, .124, 0, .36, .232, up); box(blue, .3, .04, .124, 0, .4, .232, up); box(blue, .3, .04, .124, 0, .32, .232, up);
-    mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); box(skin, .03, .04, .03, 0, -.005, -.17, head);
+    mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); face();
     mesh(new THREE.SphereGeometry(.185, 18, 8, 0, 6.3, 0, 1.6), cloth, 0, .04, .01, head);
     const rim = mesh(new THREE.CylinderGeometry(.188, .2, .035, 18), gear, 0, .05, .005, head); rim.scale.z = 1.05;
     for (const s of [-1, 1]) box(M.dark, .012, .15, .025, s * .145, -.05, -.02, head); box(M.dark, .12, .02, .03, 0, -.14, -.1, head);
@@ -894,44 +1005,46 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   }
   const arms = new THREE.Group(); arms.position.set(0, boss ? .64 : .45, 0); up.add(arms);
   const limb = (x, tx, ty, tz) => {
+    const A = V(x * .9, -.045, 0), B = V(tx, ty, tz), E = x > 0 ? V(.3, -.25, -.09) : V(-.235, -.18, -.28); // hombro, mano y codo
+    const hand = m => { ball(m, .05, tx, ty, tz - .01, arms, .85, .95, 1.1); for (let i = 0; i < 4; i++) { const q = box(m, .02, .055, .0185, tx - .043, ty + .018, tz - .05 + i * .021, arms); q.rotation.z = -.25; } const t = box(m, .019, .05, .022, tx + .04, ty + .02, tz - .012, arms); t.rotation.set(.5, 0, .3); };
     if (street) { // manga arremangada; el brazo izquierdo va tatuado, con los huesos de la mano
-      const a = V(x, 0, 0), b = V(tx, ty, tz), k = a.clone().lerp(b, .55), up1 = V(0, 1, 0), dir = b.clone().sub(a).normalize(), ink = flat(0x2b2626), bone = flat(0xd8bd9c), inked = x < 0;
-      const part = (o, p, q) => { o.position.copy(p).add(q).multiplyScalar(.5); o.quaternion.setFromUnitVectors(up1, dir); return o; }, L = a.distanceTo(b);
-      part(check(uvs(new THREE.CapsuleGeometry(.068, L * .5, 4, 10), 1.2, 1), 0, 0, 0, arms), a, k); part(check(uvs(new THREE.CylinderGeometry(.074, .074, .05, 12), 1.2, .15), 0, 0, 0, arms), k, k);
-      part(mesh(new THREE.CylinderGeometry(.045, .056, L * .46, 10), skin, 0, 0, 0, arms), k, b);
-      if (inked) for (let i = 0; i < 5; i++) { const c = k.clone().lerp(b, .22 + i * .17), o = mesh(new THREE.CylinderGeometry(.0535, .0545, .03, 10), i % 2 ? flat(0x5a4a42) : ink, 0, 0, 0, arms); part(o, c, c); }
-      mesh(new THREE.SphereGeometry(.058, 8, 6), inked ? ink : skin, tx, ty, tz - .02, arms);
+      const a = A, b = B, k = E, up1 = V(0, 1, 0), dir = b.clone().sub(k).normalize(), ink = flat(0x2b2626), bone = flat(0xd8bd9c), inked = x < 0;
+      const part = (o, p, q) => { o.position.copy(p).add(q).multiplyScalar(.5); o.quaternion.setFromUnitVectors(up1, dir); return o; };
+      check(uvs(seg(a, k, .074, .066, .04), 1.2, 1), 0, 0, 0, arms); part(check(uvs(new THREE.CylinderGeometry(.068, .07, .05, 12), 1.2, .15), 0, 0, 0, arms), k.clone().lerp(b, .1), k.clone().lerp(b, .1)); mesh(seg(k, b, .054, .036, .008), skin, 0, 0, 0, arms);
+      if (inked) for (let i = 0; i < 5; i++) { const c = k.clone().lerp(b, .22 + i * .17), w = .0545 - (.22 + i * .17) * .012, o = mesh(new THREE.CylinderGeometry(w, w + .001, .03, 12), i % 2 ? flat(0x5a4a42) : ink, 0, 0, 0, arms); part(o, c, c); }
+      hand(inked ? ink : skin);
       if (inked) for (let i = 0; i < 4; i++) { box(bone, .011, .012, .07, tx - .03 + i * .02, ty + .052 - Math.abs(i - 1.5) * .006, tz - .025, arms); box(bone, .012, .045, .012, tx - .056, ty + .02 - i * .001, tz - .055 + i * .022, arms); }
       return;
     }
-    const a = V(x, 0, 0), b = V(tx, ty, tz), m = mesh(new THREE.CapsuleGeometry(.065, a.distanceTo(b), 4, 8), cloth, 0, 0, 0, arms);
-    m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize());
-    if (!ally) [blue, white, blue].forEach((c, i) => { const q = mesh(new THREE.CylinderGeometry(.071, .071, .035, 12), c, 0, 0, 0, arms); q.position.copy(a).lerp(b, .3 + i * .035 / a.distanceTo(b)); q.quaternion.copy(m.quaternion); });
-    mesh(new THREE.SphereGeometry(.06, 8, 6), ally ? skin : M.dark, tx, ty, tz - .02, arms);
+    mesh(seg(A, E, .076, .064, .05), cloth, 0, 0, 0, arms); mesh(seg(E, B.clone().lerp(E, .14), .064, .046, .05), cloth, 0, 0, 0, arms);
+    if (!ally) { const up1 = V(0, 1, 0), d = E.clone().sub(A).normalize(); [blue, white, blue].forEach((c, i) => { const q = mesh(new THREE.CylinderGeometry(.077, .077, .035, 14), c, 0, 0, 0, arms); q.position.copy(A).lerp(E, .42 + i * .035 / A.distanceTo(E)); q.quaternion.setFromUnitVectors(up1, d); }); }
+    hand(ally ? skin : M.dark);
   };
   limb(.24, .1, -.08, -.32); limb(-.24, .03, -.04, -.58);
   const legs = [-1, 1].map(s => {
-    const l = new THREE.Group(); l.position.set(s * .11, .84, 0); g.add(l); mesh(new THREE.CapsuleGeometry(.09, .52, 4, 8), pants, 0, -.36, 0, l);
-    if (ally) { box(white, .13, .1, .25, 0, -.765, -.045, l); box(white, .12, .07, .14, 0, -.7, .01, l); box(flat(0xc4c4cc), .145, .03, .29, 0, -.825, -.05, l); box(flat(0xc4c4cc), .07, .012, .1, 0, -.712, -.09, l); } // tenis
+    const l = new THREE.Group(); l.position.set(s * .11, .84, 0); g.add(l); mesh(lathe([[.062, -.74], [.076, -.69], [.07, -.62], [.083, -.5], [.079, -.41], [.086, -.36], [.1, -.2], [.112, -.05], [.1, .03], [.001, .07]], 1, .04), pants, 0, 0, 0, l); { const c = ally ? white : M.dark; ball(c, .07, 0, -.772, -.095, l, .93, .72, 1.5); ball(c, .066, 0, -.755, .035, l, .94, 1, .95); ball(c, .062, 0, -.72, -.025, l, .95, .8, 1.3); } // pierna con rodilla y pantorrilla, y pie
+    if (ally) { box(flat(0xc4c4cc), .118, .028, .25, 0, -.825, -.05, l); box(flat(0xc4c4cc), .07, .012, .1, 0, -.712, -.09, l); } // tenis
     else if (street) { // mezclilla rota y tenis negros
-      const thread = flat(0xd3deea), bare = flat(0x8fa6c4), blk = flat(0x131316), sole = flat(0x2c2c33);
-      for (let i = 0; i < 5; i++) { const w = .1 - (i % 2) * .025, y = -.16 - i * .085 - (s > 0 ? .03 : 0); box(bare, w, .034, .02, s * .008, y, -.083, l); box(thread, w * .85, .009, .024, s * .008, y + .008, -.083, l); box(thread, w * .7, .007, .024, s * .008, y - .009, -.083, l); }
-      box(blk, .13, .1, .26, 0, -.755, -.045, l); box(blk, .115, .08, .13, 0, -.69, .015, l); box(sole, .14, .035, .3, 0, -.82, -.05, l); box(flat(0x4a4a55), .142, .045, .1, 0, -.8, .055, l); box(sole, .05, .012, .1, 0, -.702, -.09, l);
-    } else { box(M.dark, .15, .14, .27, 0, -.77, -.045, l); box(M.dark, .14, .16, .15, 0, -.66, .01, l); box(gear, .13, .1, .04, 0, -.4, -.09, l); } // botas y rodillera
+      const thread = flat(0xa9b9cc), bare = flat(0x6f87a8), blk = flat(0x131316), sole = flat(0x2c2c33);
+      for (let i = 0; i < 5; i++) { const w = .1 - (i % 2) * .025, y = -.16 - i * .085 - (s > 0 ? .03 : 0), F = y > -.24 ? -.092 : y > -.34 ? -.081 : -.073; box(bare, w * .8, .026, .02, s * .008, y, F, l); box(thread, w * .7, .005, .023, s * .008, y + .006, F, l); box(thread, w * .55, .004, .023, s * .008, y - .007, F, l); }
+      box(sole, .116, .028, .25, 0, -.823, -.05, l); box(flat(0x4a4a55), .142, .045, .1, 0, -.8, .055, l); box(sole, .05, .012, .1, 0, -.702, -.09, l);
+    } else { mesh(new THREE.CylinderGeometry(.084, .08, .17, 14), M.dark, 0, -.66, 0, l); box(M.dark, .118, .03, .25, 0, -.825, -.055, l); box(gear, .13, .1, .04, 0, -.4, -.09, l); } // botas y rodillera
     return l;
   });
+  head.scale.setScalar(.89);
   if (skull) bake(maskG, [], skullMat); else if (ally) { bake(scarfH, [], scarfMat); bake(scarfB, [], scarfMat); }
   for (const q of plaid) bake(q, [], plaidMat);
   bake(head, [scarfH, maskG, ...plaid]); bake(arms, plaid); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB, ...plaid]);
   const gun = new THREE.Mesh(botGun('ak'), painted); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
-  const shade = new THREE.Mesh(shadeGeo, shadeMat); scene.add(shade);
-  scene.add(g); return { g, up, head, arms, legs, gun, shade };
+  const shade = new THREE.Group(), blob = new THREE.Mesh(shadeGeo, shadeMat), flatten = new THREE.Matrix4(), dark = castMat.clone(), cast = []; shade.add(blob); scene.add(g); scene.add(shade);
+  if (HD) g.traverse(o => { if (!o.isMesh) return; const q = new THREE.Mesh(o.geometry, dark); q.renderOrder = 1; q.updateMatrixWorld = () => { q.geometry = o.geometry; q.matrixWorld.multiplyMatrices(flatten, o.matrixWorld); }; q.frustumCulled = false; shade.add(q); cast.push(q); });
+  return { g, up, head, arms, legs, gun, shade, blob, cast, dark, flatten };
 }
 // --- Corresponsal de guerra en la grieta: graba lo que pasa. Es decorado, no se le puede herir
 const reporter = new THREE.Group();
 {
   const g = reporter, blue = flat(0x1d3f7a), shirt = flat(0xb9ad94), pants = flat(0x6f6552), skin = flat(0xb98363), black = flat(0x1c1c20), grey = flat(0x55555c), white = flat(0xf4f4f6), glass = flat(0x27415e), red = flat(0xff2a1f), hair = flat(0x2a1d16), boot = flat(0x4a3524);
-  const box = (m, w, h, d, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, g);
+  const box = (m, w, h, d, x, y, z) => mesh(boxG(w, h, d), m, x, y, z, g);
   const rod = (m, a, b, l, x, y, z) => { const q = mesh(new THREE.CylinderGeometry(a, b, l, 14), m, x, y, z, g); q.rotation.x = Math.PI / 2; return q; };
   const limb = (m, r, a, b) => { const q = mesh(new THREE.CapsuleGeometry(r, a.distanceTo(b), 4, 8), m, 0, 0, 0, g); q.position.copy(a).add(b).multiplyScalar(.5); q.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); };
   for (const s of [-1, 1]) { limb(pants, .09, V(s * .11, .8, 0), V(s * .15, .16, s * .07)); box(boot, .13, .13, .27, s * .15, .065, s * .07 - .04); box(pants, .06, .16, .14, s * .23, .52, s * .03); }
@@ -1064,12 +1177,12 @@ function updateFx(dt) {
 }
 
 // ---------- Primera persona ----------
-const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(58, 1, .01, 5);
-const vmSky = new THREE.HemisphereLight(0xcfc8ff, 0xe8b9b0, 2.2), vmSun = new THREE.DirectionalLight(0xffc49a, 3); vmSun.position.set(-1, 1.4, .8); vmScene.add(vmSky, vmSun);
+const vmCam = new THREE.PerspectiveCamera(58, 1, .01, 5);
+const vmSky = new THREE.HemisphereLight(0xcfc8ff, 0xe8b9b0, 2.2), vmSun = new THREE.DirectionalLight(0xffe4c8, 3); vmSun.position.set(-1, 1.4, .8); vmScene.add(vmSky, vmSun);
 const vm = { root: new THREE.Group(), guns: {}, ads: 0, kick: 0, swap: 0, sway: V() }; vmScene.add(vm.root);
 const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(.05, 0), new THREE.MeshBasicMaterial({ color: 0xffd98a })); flash.visible = false;
 const flashLight = new THREE.PointLight(0xffc070, 0, 9, 1.5); scene.add(flashLight);
-const vmMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: .1 });
+const vmMat = gunMat;
 for (const id of ORDER) {
   const g = gunModel(id), sleeve = flat(HOODIE), glove = flat(SKIN[0]), front = id === 'pistol' ? [-.015, -.07, .03] : [-.01, -.02, -.28];
   for (const [x, y, z, ex, ez] of [[.012, -.055, .06, .09, .4], [...front, -.17, front[2] + .36]]) {
@@ -1408,7 +1521,11 @@ function autoAim(e, w, dt) {
 }
 function animate(e, dt) {
   const b = e.body; b.shade.visible = b.g.visible && e.alive; if (!b.g.visible) return;
-  if (e.alive) { let y = 0; for (const q of solids) if (q.y1 > y && q.y1 <= e.pos.y + .05 && e.pos.x > q.x0 && e.pos.x < q.x1 && e.pos.z > q.z0 && e.pos.z < q.z1) y = q.y1; b.shade.position.set(e.pos.x, y + .015, e.pos.z); }
+  if (e.alive) { let y = 0; for (const q of solids) if (q.y1 > y && q.y1 <= e.pos.y + .05 && e.pos.x > q.x0 && e.pos.x < q.x1 && e.pos.z > q.z0 && e.pos.z < q.z1) y = q.y1; b.blob.position.set(e.pos.x, y + .015, e.pos.z);
+    if (b.cast.length) { // solo si el sol le da y está lo bastante cerca para notarse
+      const L = sun.position, far = camera.position.distanceTo(e.pos) > (isTouch ? 14 : 45), lit = !far && sees(V(e.pos.x, e.pos.y + 1.1, e.pos.z), V(e.pos.x + L.x, e.pos.y + 1.1 + L.y, e.pos.z + L.z)); b.dark.opacity += ((lit ? night.on ? .42 : .56 : 0) - b.dark.opacity) * Math.min(1, dt * 9);
+      const on = b.dark.opacity > .03 && !far, kx = L.x / L.y, kz = L.z / L.y, Y = y + .02; for (const q of b.cast) q.visible = on; b.flatten.set(1, -kx, 0, kx * Y, 0, 0, 0, Y, 0, -kz, 1, kz * Y, 0, 0, 0, 1);
+    } }
   b.g.position.copy(e.pos);
   if (!e.alive) { const k = Math.min(1, e.deadT * 2.6); b.g.rotation.set(0, e.yaw, 0); b.g.rotateX(-k * k * 1.5 * e.fall); b.g.position.y = e.pos.y + k * .18; if (e.pos.y > 0 && !blocked(e.pos.x, e.pos.y - .1, e.pos.z, 1)) e.pos.y = Math.max(0, e.pos.y - dt * 6); return; }
   b.g.rotation.set(0, e.yaw, 0);
@@ -1542,7 +1659,8 @@ if (isTouch) {
 const home = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(26, 1, .1, 200), t: 0, on: true, end: 2.3 };
 {
   const s = home.scene, W = 7.75; s.background = new THREE.Color(0xffffff);
-  s.add(new THREE.HemisphereLight(0xffffff, 0xd9d9dc, 2.3));
+  if (HD) s.environment = envFrom([[0, '#ffffff'], [.45, '#e8ebee'], [.52, '#b9babd'], [1, '#d5d5d8']]);
+  s.add(new THREE.HemisphereLight(0xffffff, 0xd9d9dc, HD ? .9 : 2.3));
   const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(-6, 11, 8); key.castShadow = true; key.shadow.mapSize.setScalar(isTouch ? 1024 : 2048);
   Object.assign(key.shadow.camera, { left: -9, right: 9, top: 8, bottom: -8, near: 1, far: 34 }); key.shadow.bias = -.0005; key.shadow.normalBias = .03; s.add(key);
   const floor = mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({ opacity: .3 }), 0, 0, 0, s, false); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
@@ -1553,7 +1671,7 @@ const home = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(26, 1,
     [3.98, [[.2, 1.9], [1.5, 1.9], [1.5, 1.44], [.5, 1.44], [.5, 1.18], [1.3, 1.18], [1.5, .98], [1.5, .2], [1.3, 0], [0, 0], [0, .46], [1, .46], [1, .72], [.2, .72], [0, .92], [0, 1.7]]],
     [5.78, [[0, 2.6], [.56, 2.6], [.56, 1.35], [1.1, 1.35], [1.1, 2.6], [1.66, 2.6], [1.66, 1.35], [1.9, 1.35], [1.9, .85], [1.66, .85], [1.66, 0], [1.1, 0], [1.1, .85], [.2, .85], [0, 1.05]]],
   ];
-  const stone = new THREE.MeshLambertMaterial({ map: T.wall, color: 0xb4b4b8 }), SINK = -.14;
+  const stone = surf({ map: T.wall, color: 0xc4c4c8 }, { d: [.6, .2, .3, .2], bump: 2 }), SINK = -.14;
   home.letters = GLYPHS.map(([x, pts], i) => {
     const g = new THREE.ExtrudeGeometry(poly(pts), { depth: 1.1, bevelEnabled: true, bevelSize: .035, bevelThickness: .035, bevelSegments: 1 }), uv = g.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) / 3.7 + .1 + i * .23, uv.getY(k) / 3.7 + .12);
@@ -1576,7 +1694,7 @@ const home = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(26, 1,
   }
   // Picoporte pecho tierra sobre el título: piernas en el «2», pecho sobre sacos en la «s» y bípode del Barrett en el «4»
   const K = 2.9, KP = K / 1.15, LEAN = .9, duo = new THREE.Group(), gun = gunModel('sniper', true); s.add(duo);
-  bake(gun, [], new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .15 })).castShadow = true; gun.scale.setScalar(K); gun.rotation.y = -Math.PI / 2; duo.add(gun);
+  bake(gun, [], gunMat).castShadow = true; gun.scale.setScalar(K); gun.rotation.y = -Math.PI / 2; duo.add(gun);
   home.gunY = 2.6 + SINK + .035 + .243 * K; duo.position.set(GLYPHS[3][0] - W / 2 + .28 - .335 * K, home.gunY, 0);
   {
     const b = soldier(0, false, false, false, true), man = b.g; scene.remove(man); scene.remove(b.shade); b.arms.remove(b.gun); duo.add(man);
@@ -1638,7 +1756,7 @@ seg('diff', () => cfg.diff, i => { cfg.diff = i; });
 const drawAlly = () => { // retrato de Picoporte con el arma de su especialidad
   if (!ally3d) {
     const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(19.5, 1, .1, 20), sun = new THREE.DirectionalLight(0xffffff, 3), body = soldier(0, false, false, false, true);
-    s.background = new THREE.Color(0xd9d9d9); scene.remove(body.shade); s.add(body.g, new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 2.6), sun); sun.position.set(-2, 3, -4); body.g.rotation.y = -.42; body.arms.rotation.x = -.25; cam.position.set(0, 1.55, -2.75); cam.lookAt(0, 1.49, 0); ally3d = { s, cam, body };
+    s.background = new THREE.Color(0xd9d9d9); scene.remove(body.shade); s.environment = home.scene.environment; s.add(body.g, new THREE.HemisphereLight(0xffffff, 0x8a8a8a, HD ? 1.4 : 2.6), sun); sun.position.set(-2, 3, -4); body.g.rotation.y = -.42; body.arms.rotation.x = -.25; cam.position.set(0, 1.55, -2.75); cam.lookAt(0, 1.49, 0); ally3d = { s, cam, body };
   }
   const { s, cam, body } = ally3d, c = $('face'), r = renderer.domElement, k = c.width / c.height; body.gun.geometry = botGun(ROLES[cfg.role].gun);
   cam.aspect = r.width / r.height; cam.fov = cam.aspect > k ? 19.5 : 19.5 * k / cam.aspect; cam.updateProjectionMatrix(); renderer.clear(); renderer.render(s, cam);
@@ -1665,12 +1783,14 @@ $('pause').onclick = pause; $('play').onclick = () => play(false); $('restart').
 // Resolución adaptable: solo recorta el extra de las pantallas de alta densidad, nunca baja de un píxel
 // real por píxel de página (ahí se vería borroso), y vuelve a subir cuando el equipo va sobrado
 const RATIO = Math.min(devicePixelRatio, 2), FLOOR = Math.min(RATIO, Math.max(1, RATIO * .7));
-let ratio = RATIO, slow = 0, frames = 0, bad = 0, good = 0, wait = 8;
+let ratio = RATIO, slow = 0, frames = 0, bad = 0, good = 0, wait = 8, poor = 0;
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = vmCam.aspect = innerWidth / innerHeight; vmCam.updateProjectionMatrix(); dirty = 2; if (home.on) home.fit(); }
 addEventListener('resize', resize); screen('home'); resize(); document.fonts?.ready.then(() => { if (home.on) { home.fit(); dirty = 2; } });
 function adapt(dt) {
-  if (dt > .25 || FLOOR === RATIO) return; slow += dt; if (++frames < 45) return;
+  if (dt > .25) return; slow += dt; if (++frames < 45) return;
   const avg = slow / frames; slow = frames = 0;
+  if (HD && avg > 1 / 26 && ratio <= FLOOR) { if (++poor >= 14) { cfg.lite = true; save(); poor = -1e9; } } else poor = Math.max(0, poor - 1); // no puede: la próxima vez, materiales ligeros
+  if (FLOOR === RATIO) return;
   if (avg > 1 / 45) { good = 0; if (++bad >= 3 && ratio > FLOOR) { ratio = Math.max(FLOOR, ratio - .2); bad = 0; wait = Math.min(60, wait * 2); resize(); } }
   else { bad = 0; if (avg < 1 / 55 && ++good >= wait && ratio < RATIO) { ratio = Math.min(RATIO, ratio + .2); good = 0; resize(); } }
 }
