@@ -15,15 +15,15 @@ const WEAPONS = {
   pistol: { name: 'Pistola 9 mm', tag: '9 mm', dmg: 27, head: 3.8, rate: .15, mag: 15, res: 45, reload: 1.6, spread: .006, move: .03, kick: .016, speed: 5.8, zoom: [58], hold: [.15, -.16, -.48], sight: .068 },
 };
 const ORDER = ['ak', 'sniper', 'pistol'];
-const LEVELS = [ // brain: cuánto usan la cabeza (cubrirse, rodear, oír)
-  { react: .9, err: .12, turn: 4, dmg: .6, brain: .45 },
-  { react: .55, err: .075, turn: 6.5, dmg: .85, brain: .8 },
-  { react: .28, err: .04, turn: 10, dmg: 1, brain: 1 },
+const LEVELS = [ // brain: cuánto usan la cabeza (cubrirse, rodear, oír); drop: lo rápido que bajan la mira si te tiras al suelo
+  { react: .9, err: .12, turn: 4, dmg: .6, brain: .45, drop: 1.8 },
+  { react: .55, err: .075, turn: 6.5, dmg: .85, brain: .8, drop: 2.6 },
+  { react: .28, err: .04, turn: 10, dmg: 1, brain: 1, drop: 4 },
 ];
 const TEAMS = ['Aliados', 'Enemigos'], WIN = 8, ROUND = 120;
 const SIZES = [2, 4]; // siempre J1 y una CPU contra cuatro CPU
 let HX = 24, HZ = 28; // media anchura y medio largo del mapa en uso
-const STAND = 1.78, DUCK = 1.24, R = .36;
+const STAND = 1.78, DUCK = 1.24, PRONE = .5, R = .36;
 const isTouch = matchMedia('(pointer:coarse)').matches;
 
 const cfg = { diff: 1, sens: 1, vol: .7 };
@@ -710,7 +710,7 @@ function slide(e, ax, amt) {
   if (e.ground && b.y1 - p.y <= .42 && !blocked(p.x, b.y1, p.z, e.h)) { p.y = b.y1; return; }
   p[ax] = old; e.vel[ax] = 0;
 }
-function physics(e, wx, wz, max, jump, duck, dt) {
+function physics(e, wx, wz, max, jump, duck, dt) { // duck: 0 de pie, 1 agachado, 2 pecho tierra
   // Agacharse encoge desde los pies en el aire: así se llega a sitios más altos
   if (duck && !e.duck) { e.duck = true; e.h = DUCK; if (!e.ground && !blocked(e.pos.x, e.pos.y + STAND - DUCK, e.pos.z, DUCK)) e.pos.y += STAND - DUCK; }
   else if (!duck && e.duck) {
@@ -718,10 +718,13 @@ function physics(e, wx, wz, max, jump, duck, dt) {
     if (!blocked(e.pos.x, e.pos.y - drop, e.pos.z, STAND)) { e.duck = false; e.h = STAND; e.pos.y -= drop; }
     else if (!blocked(e.pos.x, e.pos.y, e.pos.z, STAND)) { e.duck = false; e.h = STAND; }
   }
-  if (e.duck) max *= .45;
+  const low = e.duck && duck === 2 && e.ground; // al suelo solo se tira con los pies en él
+  if (low && !e.prone) { e.prone = true; e.h = PRONE; sound('step', e, 1.3); }
+  else if (e.prone && !low) { if (!e.duck) e.prone = false; else if (!blocked(e.pos.x, e.pos.y, e.pos.z, DUCK)) { e.prone = false; e.h = DUCK; } }
+  if (e.duck) max *= e.prone ? .22 : .45;
   const v = e.vel;
   if (e.ground && jump) { v.y = 6.9; e.ground = false; sound('jump', e); }
-  if (e.ground) { const s = Math.hypot(v.x, v.z), k = s > 0 ? Math.max(0, s - Math.max(s, 2) * 9 * dt) / s : 0; v.x *= k; v.z *= k; }
+  if (e.ground) { const s = Math.hypot(v.x, v.z), k = s > 0 ? Math.max(0, s - Math.max(s, e.prone ? .4 : 2) * 9 * dt) / s : 0; v.x *= k; v.z *= k; }
   const add = Math.min((e.ground ? max : Math.min(max, 1.1)) - (v.x * wx + v.z * wz), (e.ground ? 13 : 9) * max * dt);
   if ((wx || wz) && add > 0) { v.x += wx * add; v.z += wz * add; }
   v.y -= 19 * dt;
@@ -733,7 +736,7 @@ function physics(e, wx, wz, max, jump, duck, dt) {
   if (e.ground && !was && fall < -4) sound('step', e, 1.5);
   const sp = Math.hypot(v.x, v.z);
   if (e.ground) { e.stride += sp * dt; if (e.stride > 2.1) { e.stride = 0; if (!e.duck) sound('step', e); } }
-  e.eye += ((e.duck ? 1.08 : 1.6) - e.eye) * Math.min(1, dt * 14);
+  e.eye += ((e.prone ? .36 : e.duck ? 1.08 : 1.6) - e.eye) * Math.min(1, dt * 14);
 }
 
 // ---------- Rutas de los bots (rejilla de 1 m) ----------
@@ -1313,7 +1316,7 @@ for (const id of ORDER) {
 
 // ---------- Partida ----------
 let ents = [], me = null, phase = 'menu', phaseT = 0, now = 0, score = [0, 0], swapped = false, playing = false, locked = false, dragLook = false;
-const input = { x: 0, z: 0, jump: false, crouch: false, fire: false, aim: false, trigger: false };
+const input = { x: 0, z: 0, jump: false, crouch: 0, hold: -1, fire: false, aim: false, trigger: false };
 const keys = {};
 const NAMES = [['Picoporte'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
 const ROLES = [{ gun: 'sniper', text: 'Usa el Barrett .50. Si se queda sin balas, saca la pistola.' }, { gun: 'ak', text: 'Usa la AK-47. Si se queda sin balas, saca la pistola.' }];
@@ -1372,7 +1375,7 @@ function newRound() {
   for (const e of ents) {
     const side = (e.team === 0) !== swapped ? 1 : -1, i = count[e.team]++;
     e.pos.set((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 3 * side, 0, side * (HZ - 2.5)); e.vel.set(0, 0, 0);
-    Object.assign(e, { yaw: side > 0 ? 0 : Math.PI, pitch: 0, hp: 100, alive: true, duck: false, h: STAND, eye: 1.6, reload: 0, next: 0, punch: 0, punchY: 0, shots: 0, deadT: 0 });
+    Object.assign(e, { yaw: side > 0 ? 0 : Math.PI, pitch: 0, hp: 100, alive: true, duck: false, prone: false, h: STAND, eye: 1.6, reload: 0, next: 0, punch: 0, punchY: 0, shots: 0, deadT: 0 });
     for (const k of ORDER) e.ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].res };
     e.main = e.bot && !e.team ? ROLES[cfg.role].gun : null; // el compañero respeta su especialidad
     e.weapon = e.main || (e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon);
@@ -1382,7 +1385,7 @@ function newRound() {
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
   nade.on = nade.m.visible = false; intel[0] = intel[1] = null; newSquad(); turnNight();
-  zoom = 0; vm.swap = 1; input.trigger = false;
+  zoom = 0; vm.swap = 1; input.trigger = false; input.crouch = 0; input.hold = -1; lowBtn();
   phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, night.on ? 'De noche. Prepárate' : 'De día. Prepárate'); board(false);
 }
 function endRound(w) {
@@ -1441,20 +1444,21 @@ function stepNade(dt) {
 }
 const magOf = e => WEAPONS[e.weapon].mag + (e.boss ? 2 : 0); // el jefe carga 2 balas más: 7
 function reload(e) { const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (e.reload || a.mag === magOf(e) || !a.res || !e.alive) return; e.reload = w.reload; if (e === me) zoom = 0; sound('out', e); }
+const LYING = [['head', .12, .25, .48, .12], ['body', .29, 0, .3, -.1], ['body', .26, 0, .34, -.5], ['legs', .2, 0, .28, -.95], ['legs', .2, 0, .26, -1.3]]; // tendido: la cabeza delante y el resto detrás [zona, radio, abajo, arriba, adelante]
 function tryFire(e) {
   const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (now < e.next || e.reload || !e.alive || phase === 'ready') return false;
   if (!a.mag) { sound('dry', e); e.next = now + .25; reload(e); return false; }
   a.mag--; e.next = now + w.rate; e.shots++;
   const mv = Math.hypot(e.vel.x, e.vel.z) / 5.4, scoped = e.bot || zoom;
-  let sp = (w.scope && scoped ? .0006 : w.spread * (scoped ? .6 : 1)) + w.move * (e.bot ? .35 : 1) * mv * mv + (e.ground ? 0 : .09); if (e.duck) sp *= .7;
+  let sp = (w.scope && scoped ? .0006 : w.spread * (scoped ? .6 : 1)) + w.move * (e.bot ? .35 : 1) * mv * mv + (e.ground ? 0 : .09); if (e.duck) sp *= e.prone ? .5 : .7;
   sp += w.scope ? 0 : Math.min(e.shots, 10) * .0011;
   const r = Math.sqrt(rnd()) * sp, th = rnd(6.283), d = dirFrom(e.yaw + e.punchY + Math.cos(th) * r, clamp(e.pitch + e.punch + Math.sin(th) * r, -1.55, 1.55));
   const o = V(e.pos.x, e.pos.y + e.eye, e.pos.z), wall = rayWorld(o, d);
   let best = wall.t, victim = null, zone = '';
   for (const t of ents) {
     if (!t.alive || t.team === e.team) continue;
-    const { x, y, z } = t.pos, h = t.h;
-    for (const [nm, r2, y0, y1] of [['head', .17, h - .34, h + .01], ['body', .28, h * .45, h - .34], ['legs', .23, 0, h * .45]]) { const q = rayBox(o, d, x - r2, y + y0, z - r2, x + r2, y + y1, z + r2); if (q && q.t < best) { best = q.t; victim = t; zone = nm; } }
+    const { y } = t.pos, h = t.h, fx = -Math.sin(t.yaw), fz = -Math.cos(t.yaw);
+    for (const [nm, r2, y0, y1, f = 0] of t.prone ? LYING : [['head', .17, h - .34, h + .01], ['body', .28, h * .45, h - .34], ['legs', .23, 0, h * .45]]) { const x = t.pos.x + fx * f, z = t.pos.z + fz * f, q = rayBox(o, d, x - r2, y + y0, z - r2, x + r2, y + y1, z + r2); if (q && q.t < best) { best = q.t; victim = t; zone = nm; } }
   }
   const p = o.clone().addScaledVector(d, best), side = V(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
   const from = o.clone().addScaledVector(d, .8).addScaledVector(side, e === me && zoom ? 0 : .12); from.y -= .1;
@@ -1468,7 +1472,7 @@ function tryFire(e) {
     if (e !== me) boom(from.clone().addScaledVector(d, .5), d, .7);
     else if (!zoom) boom(o.clone().addScaledVector(d, 2.6).addScaledVector(side, .42).add(V(0, -.36, 0)), d.clone().multiplyScalar(1.6), .7);
   }
-  e.punch += w.kick * (e.bot ? .25 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
+  e.punch += w.kick * (e.bot ? .25 : e.prone ? .55 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
   flashLight.position.copy(from); flashLight.intensity = w.scope ? 34 : 14; flashLight.color.setHex(w.scope ? 0xffd21f : 0xffc070); sound(e.weapon, e);
   if (e === me) { vm.kick = 1; flash.visible = true; flash.rotation.z = w.scope ? 0 : rnd(6); flash.scale.set(...(w.scope ? [4.2, 1.7, 1.7] : [1, 1, 1])); flash.material.color.setHex(w.scope ? 0xffdc1e : 0xffd98a); flashT = w.scope ? .07 : .04; }
   for (const b of ents) if (b.bot && b.alive && b.team !== e.team && !b.ai.target && b.pos.distanceTo(e.pos) < 26 + cfg.diff * 8 && Math.random() < .25 + LEVELS[cfg.diff].brain * .25) { b.ai.last = e.pos.clone(); if (now - (b.ai.know?.t ?? -9) > 1.5) learn(b, e, 2.5); }
@@ -1545,7 +1549,7 @@ function hurt(v, by, dmg, hs, at, dir) {
   if (v.bot && !v.ai.target) { v.ai.last = by.pos.clone(); learn(v, by, 1); v.ai.alert = now + 1.5; v.ai.lookAt = by.pos.clone(); }
   if (v.hp > 0) return;
   blood(at, dir); const gore = WEAPONS[by.weapon].scope; if (gore) burst(v, dir);
-  v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = .001; v.body.g.visible = !gore; v.fall = v.boss ? -1 : pick([-1, 1]);
+  v.hp = 0; v.alive = false; v.deaths++; by.kills++; v.deadT = v.prone ? .3 : .001; v.body.g.visible = !gore; v.fall = v.boss ? -1 : pick([-1, 1]);
   if (v === me) zoom = 0;
   const n = [0, 1].map(t => ents.filter(e => e.team === t && e.alive).length); if (!n[0]) endRound(1); else if (!n[1]) endRound(0);
 }
@@ -1656,7 +1660,7 @@ function bot(e, dt) {
       if (off > (a.alert > now ? 3.2 : 1.05) || d > bd) continue;
       if (sees(eye, V(t.pos.x, t.pos.y + t.h - .2, t.pos.z)) || sees(eye, V(t.pos.x, t.pos.y + t.h * .6, t.pos.z))) { best = t; bd = d; }
     }
-    if (best && best !== a.target) { const same = a.know?.who === best && now - a.know.t < 4; a.react = now + L.react * rnd(.7, 1.4) * (same ? 1 - L.brain * .55 : 1); a.ex = rnd(-1, 1) * L.err * 2.2; a.ey = rnd(-1, 1) * L.err; a.head = Math.random() < .12 + cfg.diff * .12; }
+    if (best && best !== a.target) { a.aimH = undefined; const same = a.know?.who === best && now - a.know.t < 4; a.react = now + L.react * rnd(.7, 1.4) * (same ? 1 - L.brain * .55 : 1); a.ex = rnd(-1, 1) * L.err * 2.2; a.ey = rnd(-1, 1) * L.err; a.head = Math.random() < .12 + cfg.diff * .12; }
     if (best && e.boss && !sees(eye, V(best.pos.x, best.pos.y + best.h * .66, best.pos.z))) a.head = true; // cuerpo tapado: a la cabeza
     a.target = best;
     if (best) { a.seen = now; a.last = best.pos.clone(); a.spot = a.last; learn(e, best); const k = intel[e.team]; intel[e.team] = { who: best, t: now, since: k && k.who === best && now - k.t < 1 ? k.since : now, pos: best.pos }; }
@@ -1689,7 +1693,8 @@ function bot(e, dt) {
     if (!foe && a.alert > now && a.lookAt) ty = Math.atan2(e.pos.x - a.lookAt.x, e.pos.z - a.lookAt.z);
   }
   if (foe) {
-    const t = foe, aim = V(t.pos.x, t.pos.y + (a.head || t.boss ? t.h - .16 : t.h * .66), t.pos.z), d = aim.clone().sub(eye), dist = d.length();
+    const t = foe, want = a.head || t.boss ? t.h - .16 : t.prone ? .15 : t.h * .66; if (a.aimAt !== t || a.aimH === undefined) { a.aimAt = t; a.aimH = want; } a.aimH += (want - a.aimH) * (1 - Math.exp(-dt * L.drop)); // si se tira al suelo, tardan en bajar la mira
+    const lie = t.prone && !a.head ? .2 * (a.strafe || 1) : 0, aim = V(t.pos.x + Math.cos(t.yaw) * lie, t.pos.y + a.aimH, t.pos.z - Math.sin(t.yaw) * lie), d = aim.clone().sub(eye), dist = d.length();
     const k = Math.exp(-dt * 1.6); a.ex = a.ex * k + rnd(-1, 1) * L.err * dt * 9; a.ey = a.ey * k + rnd(-1, 1) * L.err * dt * 5;
     const calm = e.boss ? Math.min(1, 22 / dist) : 1; // el jefe usa la mira: a lo lejos falla por metros, no por grados
     ty = Math.atan2(-d.x, -d.z) + a.ex * calm; tp = Math.asin(d.y / dist) + a.ey * calm - e.punch * .6;
@@ -1704,7 +1709,7 @@ function bot(e, dt) {
 
 // ---------- Simulación ----------
 function step(dt) {
-  now += dt; phaseT -= dt;
+  now += dt; phaseT -= dt; if (me?.alive) stance();
   if (phase === 'ready' && phaseT <= 0) { phase = 'live'; phaseT = ROUND; say('¡Adelante!', '', 1); sound('start'); }
   else if (phase === 'live' && phaseT <= 0) { const h = [0, 1].map(t => ents.filter(e => e.team === t && e.alive).length); endRound(h[0] === h[1] ? -1 : h[0] > h[1] ? 0 : 1); }
   else if (phase === 'over' && phaseT <= 0) newRound(); else if (phase === 'end' && phaseT <= 0) newMatch();
@@ -1713,7 +1718,7 @@ function step(dt) {
     if (!e.alive) { e.deadT += dt; continue; }
     if (e.reload) { const was = e.reload; e.reload = Math.max(0, e.reload - dt); const w = WEAPONS[e.weapon]; if (was > w.reload * .3 && e.reload <= w.reload * .3) sound('in', e); if (!e.reload) { const a = e.ammo[e.weapon], n = Math.min(magOf(e) - a.mag, a.res); a.mag += n; if (!e.bot) a.res -= n; } }
     const k = Math.exp(-dt * 7); e.punch *= k; e.punchY *= k;
-    if (phase === 'ready') { if (!e.boss) physics(e, 0, 0, 0, false, !e.bot && input.crouch, dt); continue; }
+    if (phase === 'ready') { if (!e.boss) physics(e, 0, 0, 0, false, e.bot ? 0 : input.crouch, dt); continue; }
     if (e.bot || e.boss) { bot(e, dt); continue; }
     const w = WEAPONS[e.weapon], s = Math.sin(e.yaw), c = Math.cos(e.yaw), l = Math.max(1, Math.hypot(input.x, input.z)), mine = cfg.auto && e === me && autoAim(e, w, dt);
     physics(e, (c * input.x + s * input.z) / l, (-s * input.x + c * input.z) / l, w.speed * (zoom ? .6 : 1), input.jump, input.crouch, dt);
@@ -1803,7 +1808,7 @@ function overlay(dt) {
   if (dirA) $('dir').style.transform = `rotate(${angle(me.yaw - Math.atan2(me.pos.x - dirSrc.x, me.pos.z - dirSrc.z))}rad)`;
   const w = WEAPONS[me.weapon], c = $('cross'); c.hidden = !me.alive || (zoom > 0) || w.scope;
   if (!c.hidden) {
-    const mv = Math.hypot(me.vel.x, me.vel.z) / 5.4, s = w.spread + w.move * mv * mv + (me.ground ? 0 : .09), g = Math.round(4 + s * innerHeight / (2 * Math.tan(.654)) * (me.duck ? .7 : 1));
+    const mv = Math.hypot(me.vel.x, me.vel.z) / 5.4, s = w.spread + w.move * mv * mv + (me.ground ? 0 : .09), g = Math.round(4 + s * innerHeight / (2 * Math.tan(.654)) * (me.prone ? .5 : me.duck ? .7 : 1));
     if (g !== crossG) (crossG = g, [[g, -1, 9, 2], [-g - 9, -1, 9, 2], [-1, g, 2, 9], [-1, -g - 9, 2, 9]].forEach(([x, y, W, H], i) => { c.children[i].style.cssText = `width:${W}px;height:${H}px;transform:translate(${x}px,${y}px)`; }));
   }
   if ((hudT -= dt) <= 0) { hudT = .08; hud(); }
@@ -1814,7 +1819,20 @@ function board(on) {
 }
 
 // ---------- Controles ----------
-function readKeys() { input.x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); input.z = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0); input.jump = !!keys.Space; input.crouch = !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyC); }
+function readKeys() { input.x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); input.z = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0); input.jump = !!keys.Space; }
+// Agacharse: un toque agacha o levanta; mantener pulsado tira pecho tierra, también mientras se dispara
+const HOLD = .18, lowBtn = () => { const b = document.querySelector('[data-k=crouch]'); b.classList.toggle('on', input.crouch > 0); b.textContent = input.crouch === 2 ? 'Tierra' : 'Agachar'; };
+let wasLow = 0, lowAt = 0;
+function crouch(down, at = performance.now()) { // at: hora real del dedo o la tecla, para que un toque corto cuente como toque aunque el equipo vaya lento
+  if (down) { if (input.hold >= 0 || !me?.alive) return; wasLow = input.crouch; lowAt = at; input.hold = 0; if (!wasLow) input.crouch = 1; } // ya va bajando: así la caída es de un solo movimiento
+  else { if (input.hold < 0) return; const tap = at - lowAt < HOLD * 1000; input.hold = -1; if (tap) input.crouch = wasLow === 1 ? 0 : 1; else if (me?.alive) input.crouch = 2; }
+  lowBtn();
+}
+function stance() { // avanza la pulsación larga; saltar desde el suelo solo levanta
+  if (input.hold >= 0 && performance.now() - lowAt >= HOLD * 1000 && input.crouch !== 2) { input.crouch = 2; lowBtn(); }
+  if (input.jump && me.prone) { input.jump = false; input.crouch = 0; input.hold = -1; lowBtn(); }
+}
+const LOW = ['ShiftLeft', 'ShiftRight', 'KeyC'];
 function look(dx, dy) {
   if (!me?.alive) return; const k = .0021 * cfg.sens * camera.fov / 75;
   me.yaw -= dx * k; me.pitch = clamp(me.pitch - dy * k, -1.54, 1.54); vm.sway.x = clamp(vm.sway.x - dx * .00012, -.03, .03); vm.sway.y = clamp(vm.sway.y + dy * .00012, -.03, .03);
@@ -1826,12 +1844,12 @@ function aim(down) {
 const cycle = d => me && setWeapon(ORDER[(ORDER.indexOf(me.weapon) + d + 3) % 3]);
 addEventListener('keydown', e => {
   if (!playing) return; if (e.code !== 'Escape' && !e.metaKey) e.preventDefault(); if (e.repeat) return;
-  keys[e.code] = true; readKeys();
+  keys[e.code] = true; readKeys(); if (LOW.includes(e.code)) crouch(true, e.timeStamp);
   if (e.code === 'KeyR') reload(me); if (e.code === 'KeyQ') setWeapon(vm.prev || 'pistol'); if (e.code === 'Tab') board(true);
   const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= 3) setWeapon(ORDER[n - 1]);
   if (e.code === 'Escape' && !locked) pause();
 });
-addEventListener('keyup', e => { keys[e.code] = false; if (!isTouch) readKeys(); if (e.code === 'Tab' && phase !== 'end') board(false); });
+addEventListener('keyup', e => { keys[e.code] = false; if (LOW.includes(e.code)) crouch(false, e.timeStamp); if (!isTouch) readKeys(); if (e.code === 'Tab' && phase !== 'end') board(false); });
 addEventListener('mousedown', e => {
   if (!playing || isTouch || e.target.closest('#touch, #pause')) return; e.preventDefault();
   if (!locked) { lock(); if (!dragLook) return; }
@@ -1842,7 +1860,7 @@ let edge = 0;
 addEventListener('mousemove', e => { edge = e.clientX < innerWidth * .06 ? -1 : e.clientX > innerWidth * .94 ? 1 : 0; if (playing && !isTouch && (locked || dragLook)) look(clamp(e.movementX, -300, 300), clamp(e.movementY, -300, 300)); });
 addEventListener('wheel', e => { if (playing) cycle(Math.sign(e.deltaY)); }, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; readKeys(); input.fire = false; if (playing) pause(); });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; readKeys(); crouch(false); input.fire = false; if (playing) pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
 document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === $('view'); if (locked && !l && playing) { locked = false; pause(); } locked = l; });
 // Si el navegador niega el bloqueo del ratón, se juega con el cursor libre
@@ -1851,13 +1869,13 @@ function lock() { if (isTouch) return; try { const p = $('view').requestPointerL
 
 if (isTouch) {
   document.body.classList.add('touch'); $('keys').hidden = true;
-  let stick = null, eye = null; const T0 = $('touch'), S = $('stick');
+  let stick = null, eye = null, low = null; const T0 = $('touch'), S = $('stick');
   T0.addEventListener('pointerdown', e => {
     const k = e.target.dataset?.k; T0.setPointerCapture?.(e.pointerId);
     if (k) {
       if (k === 'fire') { input.fire = input.trigger = true; eye = { id: e.pointerId, x: e.clientX, y: e.clientY, fire: true }; }
       if (k === 'jump') { input.jump = true; setTimeout(() => { input.jump = false; }, 140); }
-      if (k === 'crouch') { input.crouch = !input.crouch; e.target.classList.toggle('on', input.crouch); }
+      if (k === 'crouch') { crouch(true, e.timeStamp); low = e.pointerId; }
       if (k === 'aim') WEAPONS[me.weapon].scope ? aim(true) : aim(!zoom);
       if (k === 'reload') reload(me); if (k === 'next') cycle(1); return;
     }
@@ -1868,7 +1886,7 @@ if (isTouch) {
     if (stick?.id === e.pointerId) { let x = e.clientX - stick.x, y = e.clientY - stick.y; const l = Math.max(1, Math.hypot(x, y) / 46); x /= l; y /= l; S.firstElementChild.style.transform = `translate(${x}px,${y}px)`; input.x = x / 46; input.z = y / 46; }
     else if (eye?.id === e.pointerId) { look((e.clientX - eye.x) * 2.6, (e.clientY - eye.y) * 2.6); eye.x = e.clientX; eye.y = e.clientY; }
   });
-  const up = e => { if (stick?.id === e.pointerId) { stick = null; S.hidden = true; input.x = input.z = 0; } if (eye?.id === e.pointerId) { if (eye.fire) input.fire = false; eye = null; } };
+  const up = e => { if (low === e.pointerId) { low = null; crouch(false, e.timeStamp); } if (stick?.id === e.pointerId) { stick = null; S.hidden = true; input.x = input.z = 0; } if (eye?.id === e.pointerId) { if (eye.fire) input.fire = false; eye = null; } };
   T0.addEventListener('pointerup', up); T0.addEventListener('pointercancel', up);
 }
 
@@ -1992,7 +2010,7 @@ function play(fresh) {
   if (fresh || !me) newMatch(); lock();
 }
 function pause() {
-  playing = false; $('pause').hidden = true; dirty = 2; input.fire = input.trigger = false; zoom = held = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa'; $('back').textContent = 'Salir al inicio'; screen('setup');
+  playing = false; $('pause').hidden = true; dirty = 2; input.fire = input.trigger = false; input.hold = -1; zoom = held = 0; $('menu').hidden = false; $('touch').hidden = true; $('play').textContent = 'Continuar'; $('restart').hidden = false; $('title').textContent = 'En pausa'; $('back').textContent = 'Salir al inicio'; screen('setup');
   $('intro').textContent = `Aliados ${score[0]}, Enemigos ${score[1]}.`;
   if (document.pointerLockElement) document.exitPointerLock();
 }
