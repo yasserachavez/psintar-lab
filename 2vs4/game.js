@@ -1415,12 +1415,21 @@ function newRound() {
   zoom = 0; vm.swap = 1; input.trigger = false; input.crouch = 0; input.hold = -1; lowBtn();
   phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, night.on ? 'De noche. Prepárate' : 'De día. Prepárate'); board(false);
 }
-function endRound(w) {
+function endRound(w, why) {
   phase = 'over'; phaseT = 4;
   if (w >= 0) score[w]++;
   if (w >= 0 && score[w] >= WIN) { phase = 'end'; phaseT = 9; say(w ? 'Ganan los Enemigos' : '¡Victoria de los Aliados!', `Resultado final: ${score[0]} a ${score[1]}. Empieza otra partida enseguida.`); board(true); }
-  else say(w < 0 ? 'Empate' : `Ronda para los ${TEAMS[w]}`, w === 0 ? 'Buen trabajo' : w === 1 ? 'La próxima es vuestra' : 'Se acabó el tiempo');
+  else say(w < 0 ? 'Empate' : `Ronda para los ${TEAMS[w]}`, why || (w === 0 ? 'Buen trabajo' : w === 1 ? 'La próxima es vuestra' : 'Se acabó el tiempo'));
   swapped = !cur.boss && !swapped; sound(w === 0 ? 'win' : 'lose'); hud();
+}
+// Con J1 caído, su compañero tiene SOLO segundos para sobrevivir; cada baja suya reinicia la cuenta. Si se agota, muere
+const SOLO = 15; let solo = 0;
+function lastStand(dt) {
+  const e = !me.alive && ents.find(q => q.alive && !q.team); if (!e || phase !== 'live') { solo = 0; return; }
+  if (!solo || e.kills !== e.soloK) { if (solo && solo < 5.1) say(''); solo = SOLO; e.soloK = e.kills; }
+  const was = Math.ceil(solo); solo -= dt; const n = Math.ceil(solo);
+  if (n < 1) { solo = 0; e.hp = 0; e.alive = false; e.deaths++; e.deadT = e.prone ? .3 : .001; e.fall = pick([-1, 1]); endRound(1, `A ${e.name} se le acabó el tiempo`); }
+  else if (n < 6 && n !== was) say(String(n), `${e.name} necesita una baja`, 1.2);
 }
 let sayT = 0;
 function say(a, b = '', t = 0) { $('msg').children[0].textContent = a; $('msg').children[1].textContent = b; sayT = t; }
@@ -1753,7 +1762,7 @@ function step(dt) {
     if (input.fire && (w.auto || input.trigger)) { if (now >= e.next) { tryFire(e); input.trigger = false; if (w.scope) unscope = .12; } } else if (!input.fire) e.shots = 0;
   }
   if (phase === 'ready' && (gibWait -= dt) <= 0) { gibWait = .2; const e = ents.find(q => !q.body.chunks); if (e) chunksOf(e); } // los cortes se calculan antes de empezar, de uno en uno
-  stepNade(dt); stepGibs(dt);
+  lastStand(dt); stepNade(dt); stepGibs(dt);
 }
 let unscope = 0, held = 0, relax = 0; // held: la mira la abrió el botón de disparo
 // Apuntado automático: AK y pistola usan la mira mientras disparas; el Barrett apunta al mantener y dispara al soltar
