@@ -95,15 +95,16 @@ function relief(t, k) {
     const i = y * s + x, dx = (L[y * s + (x + s - 1) % s] - L[y * s + (x + 1) % s]) * k, dy = (L[(y + 1) % s * s + x] - L[(y + s - 1) % s * s + x]) * k, l = 127.5 / Math.hypot(dx, dy, 1);
     out[i * 4] = 127.5 + dx * l; out[i * 4 + 1] = 127.5 + dy * l; out[i * 4 + 2] = 127.5 + l; out[i * 4 + 3] = 255;
   }
-  const n = new THREE.DataTexture(out, s, s); n.flipY = true; n.wrapS = n.wrapT = THREE.RepeatWrapping; n.magFilter = THREE.LinearFilter; n.minFilter = THREE.LinearMipmapLinearFilter; n.generateMipmaps = true; n.anisotropy = Math.min(4, t.anisotropy); // el color sí usa el filtro completo n.needsUpdate = true; return n;
+  const n = new THREE.DataTexture(out, s, s); n.flipY = true; n.wrapS = n.wrapT = THREE.RepeatWrapping; n.magFilter = THREE.LinearFilter; n.minFilter = THREE.LinearMipmapLinearFilter; n.generateMipmaps = true; n.anisotropy = Math.min(4, t.anisotropy); n.needsUpdate = true; return n; // el color sí usa el filtro completo
 }
 // Ruido que se repite: R y G inclinan la superficie, B es el grano fino y A las manchas grandes
 const grain = !HD ? null : (() => {
   const s = 256, oct = (f, o) => { const A = new Float32Array(s * s); let w = 1, W = 0; for (let k = 0; k < o; k++, f *= 2, w *= .55) { const g = Float32Array.from({ length: f * f }, Math.random), S = f / s; W += w; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const u = x * S, v = y * S, i = u | 0, j = v | 0, a = u - i, b = v - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b), i1 = (i + 1) % f, j1 = (j + 1) % f; A[y * s + x] += w * ((g[j * f + i] * (1 - p) + g[j * f + i1] * p) * (1 - q) + (g[j1 * f + i] * (1 - p) + g[j1 * f + i1] * p) * q); } } return A.map(v => v / W); };
   const F = oct(32, 3), B = oct(4, 5), d = new Uint8Array(s * s * 4), c = v => clamp(v * 255, 0, 255);
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const i = y * s + x; d[i * 4] = c(.5 + (F[y * s + (x + s - 1) % s] - F[y * s + (x + 1) % s]) * 2); d[i * 4 + 1] = c(.5 + (F[(y + s - 1) % s * s + x] - F[(y + 1) % s * s + x]) * 2); d[i * 4 + 2] = c(.5 + (F[i] - .5) * 1.6); d[i * 4 + 3] = c(.5 + (B[i] - .5) * 2.2); }
-  const t = new THREE.DataTexture(d, s, s); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
-})();
+  const t = new THREE.DataTexture(d, s, s); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true; return t;
+})(), coarse = HD ? grain.clone() : null; // las manchas grandes son suaves: no necesitan el filtro caro
+if (HD) { coarse.anisotropy = 1; coarse.needsUpdate = true; }
 const fill = { fU: { value: new THREE.Color(0) }, fH: { value: new THREE.Color(0) }, fD: { value: new THREE.Color(0) } }; // luz de relleno hacia arriba, de lado y hacia abajo
 // Material del juego. d: [escala del ruido, grano, manchas, relieve], grime: suciedad que sube del suelo, bump: fuerza del relieve de la textura
 function surf(o, { d = [1, .2, .2, .2], grime = 0, bump = 0, rough = .9, gloss = false, leaf = false, ground = null, soil = 0x6b5a45 } = {}) {
@@ -120,7 +121,7 @@ function surf(o, { d = [1, .2, .2, .2], grime = 0, bump = 0, rough = .9, gloss =
     }; return m;
   }
   const m = new THREE.MeshStandardMaterial({ roughness: rough, ...o }); if (rough >= .88 && !gloss) m.defines.ROUGH = ''; if (bump) m.normalMap = relief(o.map, bump);
-  const U = { gT: { value: grain }, gK: { value: new THREE.Vector4(...d) }, gG: { value: grime }, gS: { value: new THREE.Color(soil) } };
+  const U = { gT: { value: grain }, gC: { value: coarse }, gK: { value: new THREE.Vector4(...d) }, gG: { value: grime }, gS: { value: new THREE.Color(soil) } };
   if (ground) { U.aT = ground.t; U.aS = ground.s; }
   m.customProgramCacheKey = () => `surf${gloss}${!!ground}`;
   m.onBeforeCompile = s => {
@@ -131,9 +132,9 @@ function surf(o, { d = [1, .2, .2, .2], grime = 0, bump = 0, rough = .9, gloss =
       #ifdef USE_INSTANCING
         gP = (instanceMatrix * vec4(position, 1.)).xyz;
       #endif`);
-    R('fragmentShader', '#include <common>', `varying vec3 gP; varying vec3 gN; ${gloss ? 'varying vec2 gR;' : ''} uniform sampler2D gT; uniform vec4 gK; uniform float gG; uniform vec3 gS; uniform mat3 normalMatrix;`);
+    R('fragmentShader', '#include <common>', `varying vec3 gP; varying vec3 gN; ${gloss ? 'varying vec2 gR;' : ''} uniform sampler2D gT; uniform sampler2D gC; uniform vec4 gK; uniform float gG; uniform vec3 gS; uniform mat3 normalMatrix;`);
     R('fragmentShader', '#include <color_fragment>', `vec3 gA = abs(gN); bool gY = gA.y > gA.x && gA.y > gA.z, gX = !gY && gA.x > gA.z; vec2 gQ = (gY ? gP.xz : gX ? gP.zy : gP.xy) * gK.x;
-      vec4 g1 = texture2D(gT, gQ), g2 = texture2D(gT, gQ * .137 + .37);
+      vec4 g1 = texture2D(gT, gQ), g2 = texture2D(gC, gQ * .137 + .37);
       diffuseColor.rgb *= 1. + (g1.b - .5) * gK.y + (g2.a - .5) * gK.z;
       float gD = gG * smoothstep(.85, 0., gP.y + (g2.a - .5) * .9) * (gY ? .5 : 1.);
       diffuseColor.rgb = mix(diffuseColor.rgb, gS * (.7 + g1.b * .6), gD);`);
@@ -152,6 +153,8 @@ function surf(o, { d = [1, .2, .2, .2], grime = 0, bump = 0, rough = .9, gloss =
   };
   return m;
 }
+// Copia de un material para otro tipo de malla u otra escena: si uno solo sirve a las dos, Three.js lo prepara de nuevo en cada cuadro
+function twin(m) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; if (m.defines) c.defines = { ...m.defines }; return c; }
 // Concreto colado: juntas, marcas de la cimbra, poros, escurrimientos y fisuras
 const concrete = base => tex(HD ? 1024 : 512, (g, s) => {
   const u = s / 512; g.fillStyle = base; g.fillRect(0, 0, s, s); blots(g, s, 60, ['92,90,86', '176,174,168', '120,112,100'], 30 * u, 120 * u, .16); speckle(g, s, 9000, ['#77777a', '#b9b8b4', '#8b8a88'], 2.5 * u);
@@ -265,14 +268,24 @@ function block(x, y, z, w, h, d, mat, tile, kind = 'stone') {
 }
 
 
+// El cielo se dibuja al final y solo donde nada lo tapa
+const dome = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.ShaderMaterial({ uniforms: { e: { value: null } }, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+  vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = gl_Position.w; }',
+  fragmentShader: 'uniform samplerCube e; varying vec3 d; void main() { gl_FragColor = vec4(textureCube(e, d).rgb, 1.);\n#include <colorspace_fragment>\n}' }));
+dome.renderOrder = 6; dome.frustumCulled = false; dome.visible = false; scene.add(dome);
+function setSky(t) { // un color liso, o una panorámica que se pasa a cubo una sola vez
+  scene.background = t.isColor ? t : null; dome.visible = !t.isColor; if (t.isColor) return;
+  t.userData.cube ||= new THREE.WebGLCubeRenderTarget(t.image.height / 2).fromEquirectangularTexture(renderer, t).texture; dome.material.uniforms.e.value = t.userData.cube;
+}
+
 // --- Suelo, horizonte y cielo
 {
   T.floor.repeat.set(300, 300);
   const g = mesh(new THREE.PlaneGeometry(1200, 1200), M.floor, 0, 0, 0); g.rotation.x = -Math.PI / 2; g.castShadow = false; g.renderOrder = 5; // el suelo, al final: casi todo lo demás ya lo tapa
   // Cielo: sky.png es una panorámica 360x180, se puede cambiar por otra. Mientras carga, azul liso
-  scene.background = daySky = new THREE.Color(0x6fb0ea);
+  daySky = new THREE.Color(0x6fb0ea); setSky(daySky);
   fetch('sky.png').then(q => q.ok ? q.blob() : Promise.reject()).then(b => new THREE.TextureLoader().load(URL.createObjectURL(b), t => {
-    t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; daySky = t; if (!night.on) scene.background = t; URL.revokeObjectURL(t.image.src); refresh();
+    t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; daySky = t; if (!night.on) setSky(t); URL.revokeObjectURL(t.image.src); refresh();
   })).catch(() => {});
 }
 
@@ -347,8 +360,8 @@ let bagGeo;
   const g = new THREE.SphereGeometry(1, isTouch ? 6 : 8, isTouch ? 4 : 5).rotateZ(Math.PI / 2), a = g.attributes.position, f = (v, e) => Math.sign(v) * Math.abs(v) ** e * .5;
   for (let i = 0; i < a.count; i++) a.setXYZ(i, f(a.getX(i), .75), f(a.getY(i), .62), f(a.getZ(i), .62));
   g.computeVertexNormals(); bagGeo = g;
-  const o = new THREE.Object3D(), c = new THREE.Color(), Z = new Map(); for (const b of bags) { const k = Math.round(b[0] / 16) * 99 + Math.round(b[2] / 16); Z.has(k) ? Z.get(k).push(b) : Z.set(k, [b]); }
-  for (const L of Z.values()) { const im = new THREE.InstancedMesh(g, M.cover, L.length); L.forEach(([x, y, z, l, h, d, ry], i) => { o.position.set(x, y, z); o.rotation.y = ry; o.scale.set(l * 1.05, h * 1.16, d * 1.08); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHSL(rnd(.09, .115), rnd(.1, .3), rnd(.72, .95))); });
+  const o = new THREE.Object3D(), c = new THREE.Color(), Z = new Map(), sack = twin(M.cover); for (const b of bags) { const k = Math.round(b[0] / 16) * 99 + Math.round(b[2] / 16); Z.has(k) ? Z.get(k).push(b) : Z.set(k, [b]); }
+  for (const L of Z.values()) { const im = new THREE.InstancedMesh(g, sack, L.length); L.forEach(([x, y, z, l, h, d, ry], i) => { o.position.set(x, y, z); o.rotation.y = ry; o.scale.set(l * 1.05, h * 1.16, d * 1.08); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHSL(rnd(.09, .115), rnd(.1, .3), rnd(.72, .95))); });
   im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); root.add(im); }
 }
 
@@ -374,7 +387,7 @@ const leafMat = (() => {
   const leaf = (x, y, a, l) => { g.save(); g.translate(x, y); g.rotate(a); const v = rnd(120, 235) | 0; g.fillStyle = `rgb(${v},${v},${v * .86 | 0})`; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * .45, -l * .36, l, 0); g.quadraticCurveTo(l * .45, l * .36, 0, 0); g.fill(); g.strokeStyle = 'rgba(60,70,40,.5)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(l * .9, 0); g.stroke(); g.restore(); };
   for (let k = 0; k < 15; k++) { const a = k / 15 * 6.283 + rnd(-.2, .2), L = rnd(60, 98); g.strokeStyle = '#5a4a34'; g.lineWidth = 2; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a) * L, 128 + Math.sin(a) * L); g.stroke(); for (let q = .15; q <= 1; q += .15) for (const e of [-1, 1]) leaf(128 + Math.cos(a) * L * q, 128 + Math.sin(a) * L * q, a + e * rnd(.3, 1.1), rnd(20, 32)); }
   const d = g.getImageData(0, 0, s, s), D = new Uint8Array(d.data.buffer); for (let i = 0; i < D.length; i += 4) if (D[i + 3] < 8) { D[i] = D[i + 1] = 170; D[i + 2] = 150; } // sin borde negro
-  const t = new THREE.DataTexture(D, s, s); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  const t = new THREE.DataTexture(D, s, s); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true;
   return surf({ map: t, vertexColors: true, alphaTest: .38, side: THREE.DoubleSide }, { d: [.6, .1, .3, 0], leaf: true, rough: .75 });
 })();
 function canopy(blobs, size = .95) { // blobs: [x, y, z, radio, aplastado, color, hojas]
@@ -794,7 +807,7 @@ function setEnv() {
 }
 function setNight(on) {
   if (on && !night.sky) night.make();
-  night.on = on; setEnv(); scene.background = on ? night.sky : daySky; if (night.moon) night.moon.visible = night.stars.visible = on;
+  night.on = on; setEnv(); setSky(on ? night.sky : daySky); if (night.moon) night.moon.visible = night.stars.visible = on;
   sky.color.setHex(on ? 0x8ea6e6 : 0xf2ece4); sky.groundColor.setHex(on ? 0x3a4060 : 0xb8b4b0); const lit = cur.lamps.length > 0; sky.intensity = (on ? lit ? .85 : 1.9 : 1.7) * (HD ? on ? .85 : .62 : 1); // sin lámparas, la luna alumbra más
   sun.color.setHex(on ? 0xa9c1ff : 0xffe9cc); sun.intensity = on ? lit ? 1.15 : 2.1 : HD ? 3.7 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
   scene.fog.color.setHex(on ? 0x18264c : 0xa9cdea); scene.fog.near = on ? 60 : 45; scene.fog.far = on ? 230 : 250; vmSky.intensity = (on ? .8 : 2.2) * (HD ? .5 : 1); vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffe4c8);
@@ -959,7 +972,7 @@ function gunModel(id, open = false, low = false) { // open: bípode desplegado, 
 const gunGeo = {}, botGun = id => gunGeo[id] ||= bake(gunModel(id, false, true)).geometry;
 // Sombra redonda bajo cada personaje: evita recalcular todo el mapa de sombras en cada fotograma
 // Silueta aplastada contra el suelo en la dirección del sol; la plantilla evita que se sume sobre sí misma
-const castMat = new THREE.MeshBasicMaterial({ color: 0x0b0a0c, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+const castMat = new THREE.MeshBasicMaterial({ forceSinglePass: true, color: 0x0b0a0c, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
 const shadeGeo = new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), shadeMat = new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(.35, 'rgba(255,255,255,.75)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), color: 0x0a090a, transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 const SKIN = [0xb67f5c, 0xc99470], HOODIE = 0x34343c;
 // Palestina negra: rejilla de rombos y franjas en gris claro
@@ -1178,6 +1191,9 @@ const reporter = new THREE.Group();
   const shade = new THREE.Mesh(shadeGeo, shadeMat); shade.position.y = .012; g.add(shade);
   g.position.set(MAPS.gaza.HX + .75, 0, .05); g.rotation.y = Math.PI / 2; MAPS.gaza.root.add(g);
 }
+// El mapa no se mueve (solo el corresponsal gira): sus posiciones se calculan una vez y no en cada cuadro
+scene.matrixAutoUpdate = false;
+for (const k in MAPS) MAPS[k].root.traverse(o => { if (o !== reporter) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
 const giveGun = e => { e.body.gun.geometry = botGun(e.weapon); };
 
 // ---------- Sonido sintetizado ----------
@@ -1290,7 +1306,7 @@ const vmSky = new THREE.HemisphereLight(0xcfc8ff, 0xe8b9b0, 2.2), vmSun = new TH
 const vm = { root: new THREE.Group(), guns: {}, ads: 0, kick: 0, swap: 0, sway: V() }; vmScene.add(vm.root);
 const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(.05, 0), new THREE.MeshBasicMaterial({ color: 0xffd98a })); flash.visible = false;
 const flashLight = new THREE.PointLight(0xffc070, 0, 9, 1.5); scene.add(flashLight);
-const vmMat = gunMat;
+const vmMat = twin(gunMat);
 for (const id of ORDER) {
   const g = gunModel(id), sleeve = flat(HOODIE), glove = flat(SKIN[0]), front = id === 'pistol' ? [-.015, -.07, .03] : [-.01, -.02, -.28];
   const finger = (r, ...pts) => { mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => V(...q))), 12, r, 9), glove, 0, 0, 0, g); for (const q of [pts[0], pts[pts.length - 1]]) mesh(new THREE.SphereGeometry(r, 9, 7), glove, ...q, g); };
@@ -1774,7 +1790,7 @@ function view(dt) {
   const scoped = me?.alive && zoom && WEAPONS[me.weapon].scope;
   camera.fov += (fov - camera.fov) * Math.min(1, dt * (scoped ? 30 : 16)); camera.updateProjectionMatrix();
   const show = playing || (me && phase !== 'menu') ? me.alive && !scoped : false; vm.root.visible = show;
-  $('scope').hidden = !scoped;
+  $('scope').hidden = !scoped; lens = !!scoped;
   if (!show) return;
   const w = WEAPONS[me.weapon], g = vm.guns[me.weapon]; for (const k in vm.guns) vm.guns[k].visible = k === me.weapon;
   vm.ads += ((zoom && !w.scope ? 1 : 0) - vm.ads) * Math.min(1, dt * 14); vm.kick *= Math.exp(-dt * 13); vm.swap = Math.max(0, vm.swap - dt * 2.6);
@@ -1959,10 +1975,20 @@ const home = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(26, 1,
   };
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) home.t = home.end;
 }
-function drawMap() { if (!baked) { baked = true; renderer.shadowMap.needsUpdate = true; } renderer.clear(); renderer.render(scene, camera); }
+let lens = false; // con la mira puesta solo se ve un círculo: lo demás queda bajo el negro de #scope y no se dibuja
+function drawMap(hand = false) { // hand: con el arma en mano
+  if (!baked) { baked = true; renderer.shadowMap.needsUpdate = true; }
+  if (lens) { const w = innerWidth, h = innerHeight, r = Math.ceil(Math.min(w, h) * .416) + 2; renderer.setScissor(w / 2 - r, h / 2 - r, r * 2, r * 2); renderer.setScissorTest(true); }
+  renderer.clear();
+  if (hand) { // el arma va primero, en la franja de profundidad más cercana: el mapa que tapa ya no se sombrea
+    const gl = renderer.getContext(); if (renderer.shadowMap.needsUpdate) { renderer.render(scene, camera); renderer.clearDepth(); renderer.render(vmScene, vmCam); } // este cuadro rehace las sombras, que usan toda la profundidad
+    else { gl.depthRange(0, .02); renderer.render(vmScene, vmCam); gl.depthRange(.02, 1); renderer.render(scene, camera); gl.depthRange(0, 1); }
+  } else renderer.render(scene, camera);
+  if (lens) renderer.setScissorTest(false);
+}
 // Miniaturas de las tarjetas: una vista real de cada mapa
 function thumbs() {
-  const was = Object.keys(MAPS).find(k => MAPS[k] === cur), w = innerWidth, h = innerHeight, r = renderer.domElement; stale = false;
+  const was = Object.keys(MAPS).find(k => MAPS[k] === cur), w = innerWidth, h = innerHeight, r = renderer.domElement; stale = lens = false;
   for (const id in MAPS) {
     useMap(id); const c = $(id).querySelector('canvas'), k = c.width / c.height, [x, y, z, a, b, d] = cur.shot;
     camera.aspect = w / h; camera.fov = w / h > k ? 46 : clamp(46 * k * h / w, 46, 110); camera.position.set(x, y, z); camera.lookAt(a, b, d); camera.updateProjectionMatrix(); drawMap();
@@ -2043,7 +2069,7 @@ function frame(t) {
   const dt = Math.min(.1, raw); if (dirty) dirty--;
   if (playing) { adapt(raw); const n = Math.max(1, Math.ceil(dt * 60 - .1)); for (let i = 0; i < n; i++) step(dt / n); if (unscope > 0 && (unscope -= dt) <= 0) zoom = 0; for (const e of ents) animate(e, dt); overlay(dt); updateFx(dt); }
   flashLight.intensity *= Math.exp(-dt * 40); view(dt); moveNight(dt);
-  drawMap(); if (vm.root.visible) { renderer.clearDepth(); renderer.render(vmScene, vmCam); }
+  drawMap(vm.root.visible);
 }
 requestAnimationFrame(frame);
 window.cuatroVientos = { get map() { return cur; }, input, step, setWeapon, reload, aim, cfg, gibs, hurt, get me() { return me; }, get ents() { return ents; }, get phase() { return phase; }, get score() { return score; }, get zoom() { return zoom; }, get squad() { return squad; }, nade, night, setNight }; // para pruebas
