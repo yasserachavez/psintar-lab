@@ -1321,30 +1321,20 @@ const plaidMat = surf({ map: tex(256, (g, s) => {
     for (const [x, w, c] of [[18, 40, 'rgba(38,34,30,.62)'], [62, 26, 'rgba(246,238,220,.75)'], [92, 40, 'rgba(38,34,30,.62)'], [186, 13, 'rgba(196,38,34,.8)'], [226, 7, 'rgba(246,238,220,.6)']]) { g.fillStyle = c; g.fillRect(x, 0, w, s); } g.restore(); }
   g.fillStyle = 'rgba(0,0,0,.06)'; for (let i = 0; i < s; i += 4) g.fillRect(0, i, s, 1.5);
 }) }, { d: [2.6, .35, .4, .5], rough: .95 });
-// Enemigos de Brasil: torso desnudo con músculo sombreado y tatuajes. Mitad de arriba: torso (el frente al centro); abajo, una franja por brazo
+// Enemigos de Brasil: torso desnudo con músculo sombreado. Mitad de arriba: torso (el frente al centro); abajo, los brazos lisos
 const BARE = [0x7a4f36, 0x553526, 0x6a4430, 0x8a5c40]; let bareN = 0;
-const inkTex = tex(1024, (g, s) => {
-  g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); const INK = 'rgba(16,20,30,.86)', T = (x, y, k, a, f) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); g.fillStyle = g.strokeStyle = INK; g.lineWidth = 3.4; g.lineCap = g.lineJoin = 'round'; f(); g.restore(); };
+const bareTex = tex(1024, (g, s) => {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, s, s);
   const soft = (x, y, a, b, o) => { g.save(); g.translate(x, y); g.scale(a, b); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(40,12,4,${o})`); q.addColorStop(1, 'rgba(40,12,4,0)'); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
   // Torso de 1024x512: y = 0 cuello, 512 cintura
   for (const m of [-1, 1]) { soft(512 + m * 78, 236, 82, 20, .6); soft(512 + m * 150, 190, 26, 70, .35); soft(512 + m * 90, 400, 22, 110, .35); for (let k = 0; k < 3; k++) soft(512 + m * 34, 300 + k * 46, 42, 9, .42); soft(512 + m * 92, 205, 9, 8, .75); soft(m < 0 ? 60 : 964, 210, 60, 60, .22); }
   soft(512, 300, 9, 190, .5); soft(512, 428, 9, 10, .8); soft(4, 300, 12, 200, .45); soft(1020, 300, 12, 200, .45);
-  const star = k => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * .6283, q = i % 2 ? 9 : 22; g[i ? 'lineTo' : 'moveTo'](Math.sin(a) * q * k, -Math.cos(a) * q * k); } g.closePath(); }, rosa = R => { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? R * .55 : R; g.beginPath(); g.moveTo(Math.sin(a) * q, -Math.cos(a) * q); g.lineTo(Math.sin(a + .39) * R * .2, -Math.cos(a + .39) * R * .2); g.lineTo(0, 0); g.lineTo(Math.sin(a - .39) * R * .2, -Math.cos(a - .39) * R * .2); g.closePath(); i % 2 ? g.stroke() : g.fill(); } };
-  const flower = () => { for (let k = 3; k; k--) for (let i = 0; i < 6; i++) { const a = i * 1.047 + k * .5; g.beginPath(); g.ellipse(Math.cos(a) * k * 7, Math.sin(a) * k * 7, 11, 7, a, 0, 7); g.fillStyle = k % 2 ? 'rgba(16,20,30,.5)' : 'rgba(255,255,255,.2)'; g.fill(); g.stroke(); } };
-  const wing = m => { for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(m * 8, i * 7); g.quadraticCurveTo(m * (60 + i * 5), -46 + i * 13, m * (132 - i * 11), -26 + i * 21); g.quadraticCurveTo(m * (66 - i * 3), -18 + i * 17, m * 8, i * 7 + 6); g.globalAlpha = i % 2 ? .6 : 1; g.fill(); } g.globalAlpha = 1; };
-  const script = (t, k) => { g.font = `italic 700 ${k}px Georgia, "Times New Roman", serif`; g.textAlign = 'center'; g.fillText(t, 0, 0); g.beginPath(); g.moveTo(-k * 1.3, k * .3); g.quadraticCurveTo(0, k * .62, k * 1.3, k * .22); g.stroke(); };
-  T(424, 178, 1.15, -.1, flower); T(600, 158, 1, .05, () => script('Fé', 58)); T(512, 352, .95, 0, () => script('Liberdade', 38)); T(668, 300, 1, .1, () => { for (let i = 0; i < 4; i++) { g.save(); g.translate(0, i * 44); star(1 - i * .14); g.fill(); g.restore(); } }); T(345, 330, 1, 0, () => { for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(-24 + i * 3, i * 24 - 50); g.quadraticCurveTo(30, i * 24 - 42, 6, i * 24 - 18); g.quadraticCurveTo(0, i * 24 - 34, -24 + i * 3, i * 24 - 50); g.fill(); } });
-  for (const x of [0, 1024]) { T(x, 190, 1.15, 0, () => { wing(-1); wing(1); }); T(x, 150, 1, 0, () => rosa(56)); T(x, 420, 1, 0, () => script('Brasil', 46)); }
-  // Brazos: franjas de 1024x256. Izquierdo, manga completa; derecho, pocas piezas
-  for (let i = 0; i < 5; i++) { T(120 + i * 205, 575, 1.25, i, flower); T(20 + i * 205, 700, 1.1, 0, () => rosa(44)); T(122 + i * 205, 712, 1, .3, () => { star(1.1); g.fill(); }); }
-  g.fillStyle = INK; for (const y of [528, 640, 752]) { g.fillRect(0, y, s, 9); for (let x = 0; x < s; x += 32) { g.beginPath(); g.moveTo(x, y + 9); g.lineTo(x + 16, y + 26); g.lineTo(x + 32, y + 9); g.fill(); } }
-  for (const x of [260, 780]) { T(x, 860, 1.3, 0, () => rosa(50)); T(x, 965, 1, 0, () => script('Mãe', 50)); } g.fillStyle = INK; g.fillRect(0, 782, s, 10); g.fillRect(0, 799, s, 5);
 });
-const inkMats = {}, inkMat = c => inkMats[c] ||= surf({ map: inkTex, color: c }, { d: [2, .1, .22, .08], rough: .58 });
+const bareMats = {}, bareMat = c => bareMats[c] ||= surf({ map: bareTex, color: c }, { d: [2, .1, .22, .08], rough: .58 });
 const uvs = (g, a, b) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * a, u.getY(i) * b); return g; };
 function soldier(team, civil = false, boss = false, chief = false, skull = false, bare = false) { // civil: enemigos vestidos de calle; el jefe va sin casco; bare: los de Brasil, sin camisa
   const ops = chief === 'ops', tone = bare ? BARE[bareN++ % BARE.length] : SKIN[team], g = new THREE.Group(), ally = !team, street = !ally && civil && !bare, skin = flat(tone, bare ? { roughness: .58 } : {}), plaid = [];
-  const zone = (q, y0, h) => { const u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, y0 + u.getY(i) * h); return q; }, sleeve = (q, x0, y0) => { const u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, x0 + u.getY(i) * .2, y0 + u.getX(i) * .25); return q; }; // a su franja de la textura de tatuajes
+  const zone = (q, y0, h) => { const u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, y0 + u.getY(i) * h); return q; }, sleeve = (q, x0, y0) => { const u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, x0 + u.getY(i) * .2, y0 + u.getX(i) * .25); return q; }; // a su franja de la textura de piel
   const check = (geo, x, y, z, p) => { let q = plaid.find(o => o.parent === p); if (!q) { q = new THREE.Group(); p.add(q); plaid.push(q); } return mesh(geo, M.white, x, y, z, q); };
   const cloth = flat(ally ? HOODIE : ops ? 0x5c1213 : 0x656b45), pants = flat(ally ? 0x25252b : street ? 0x2a4670 : ops ? 0x4a1011 : 0x585d3d), gear = flat(ops ? 0x17181b : 0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
   const box = (m, w, h, d, x, y, z, p) => mesh(boxG(w, h, d), m, x, y, z, p);
@@ -1436,10 +1426,9 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
     for (const s of [-1, 1]) { for (const [m, a, l, x] of [[blk, .052, .04, .178], [edge, .032, .05, .182]]) { const q = mesh(new THREE.CylinderGeometry(a, a, l, 14), m, s * x, -.025, .01, head); q.rotation.z = Math.PI / 2; } }
     const mic = new THREE.CatmullRomCurve3([V(-.185, -.05, 0), V(-.175, -.1, -.09), V(-.11, -.11, -.16), V(-.05, -.105, -.185)]); mesh(new THREE.TubeGeometry(mic, 10, .006, 6), blk, 0, 0, 0, head); ball(blk, .02, -.045, -.105, -.186, head, 1.4);
   } else if (bare) {
-    // Sin camisa: torso con tatuajes, short blanco y cadena fina de oro
+    // Sin camisa: torso y short blanco
     check(zone(lathe([[.205, -.03], [.212, .03], [.203, .12], [.214, .24], [.246, .36], [.252, .44], [.2, .535], [.086, .61]], .68, .003), .5, .5), 0, 0, 0, up);
     tube(white, .222, .24, .12, -.02, up, .72); tube(flat(0xd9dade), .226, .226, .035, .035, up, .72); for (const e of [-1, 1]) box(flat(0xcfd0d4), .009, .085, .009, e * .018, -.015, -.176, up).rotation.z = e * .12; // pretina y cordón
-    const gold = flat(0xf0c040, { metalness: .85, roughness: .26 }), C = [[0, .605, .085], [.1, .604, .03], [.122, .572, -.068], [.082, .506, -.139], [0, .446, -.172], [-.082, .506, -.139], [-.122, .572, -.068], [-.1, .604, .03]].map(q => V(...q)); mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(C, true), 40, .0068, 5, true), gold, 0, 0, 0, up); const drop = mesh(new THREE.CylinderGeometry(.018, .018, .006, 12), gold, 0, .428, -.179, up); drop.rotation.x = Math.PI / 2;
     const hair = flat(0x120d0b, { roughness: 1 }), crop = bareN % 2; mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); face();
     const fade = flat(new THREE.Color(tone).lerp(new THREE.Color(0x120d0b), .62), { roughness: 1 }), cap = (m, r, t, y, k) => { const q = mesh(new THREE.SphereGeometry(r, 22, 12, 0, 6.3, 0, t), m, 0, y, .004, head); q.rotation.x = .3; q.scale.y = k; };
     cap(fade, .1535, 1.72, -.006, 1); cap(hair, .157, 1.3, -.004, crop ? 1 : 1.14); if (!crop) for (let k = 0; k < 26; k++) { const a = k * 2.4, d = Math.sqrt(k / 26) * .125; ball(hair, .027, Math.sin(a) * d, .012 + Math.sqrt(.157 * .157 - d * d) * 1.08, .03 + Math.cos(a) * d, head); } // rapado o con volumen arriba
@@ -1487,7 +1476,7 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   const limb = (x, tx, ty, tz) => {
     const A = V(x * .9, -.045, 0), B = V(tx, ty, tz), E = x > 0 ? V(.3, -.25, -.09) : V(-.235, -.18, -.28); // hombro, mano y codo
     const hand = m => { ball(m, .05, tx, ty, tz - .01, arms, .85, .95, 1.1); for (let i = 0; i < 4; i++) { const q = box(m, .02, .055, .0185, tx - .043, ty + .018, tz - .05 + i * .021, arms); q.rotation.z = -.25; } const t = box(m, .019, .05, .022, tx + .04, ty + .02, tz - .012, arms); t.rotation.set(.5, 0, .3); };
-    if (bare) { // brazos desnudos: el izquierdo con manga de tatuajes, el derecho con unas piezas
+    if (bare) { // brazos desnudos
       const y = x < 0 ? .25 : 0; check(sleeve(seg(A, E, .079, .061, .004), .02, y), 0, 0, 0, arms); check(sleeve(seg(E, B.clone().lerp(E, .08), .06, .037, .004), .2, y), 0, 0, 0, arms); hand(skin); return;
     }
     if (street) { // manga arremangada; el brazo izquierdo va tatuado, con los huesos de la mano
@@ -1518,7 +1507,7 @@ function soldier(team, civil = false, boss = false, chief = false, skull = false
   });
   head.scale.setScalar(.89);
   if (skull) bake(maskG, [], skullMat); else if (ally) { bake(scarfH, [], scarfMat); bake(scarfB, [], scarfMat); }
-  for (const q of plaid) bake(q, [], bare ? inkMat(tone) : plaidMat);
+  for (const q of plaid) bake(q, [], bare ? bareMat(tone) : plaidMat);
   bake(head, [scarfH, maskG, ...plaid]); bake(arms, plaid); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB, ...plaid]);
   const gun = new THREE.Mesh(botGun('ak'), gunMat); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
   for (const o of [head, arms, ...legs, up]) for (const k of o.children) if (k.isMesh && k.material === painted) { trim(k.geometry); k.onBeforeRender = trimmed; } gun.onBeforeRender = trimmed;
@@ -2140,21 +2129,21 @@ function step(dt) {
     if (e.bot || e.boss) { bot(e, dt); continue; }
     const w = WEAPONS[e.weapon], s = Math.sin(e.yaw), c = Math.cos(e.yaw), l = Math.max(1, Math.hypot(input.x, input.z)), mine = cfg.auto && e === me && autoAim(e, w, dt);
     physics(e, (c * input.x + s * input.z) / l, (-s * input.x + c * input.z) / l, w.speed * (zoom ? .6 : 1), input.jump, input.crouch, dt);
-    if (mine) continue; // el Barrett con apuntado automático ya decidió si dispara
+    if (mine) continue; // el Barrett o la escopeta con apuntado automático ya decidió si dispara
     if (input.fire && (w.auto || input.trigger)) { if (now >= e.next) { tryFire(e); input.trigger = false; if (w.scope) unscope = .12; } } else if (!input.fire) e.shots = 0;
   }
   
   lastStand(dt); stepNade(dt); stepGibs(dt);
 }
 let unscope = 0, held = 0, relax = 0; // held: la mira la abrió el botón de disparo
-// Apuntado automático: AK y escopeta usan la mira mientras disparas; el Barrett apunta al mantener y dispara al soltar
+// Apuntado automático: la AK usa la mira mientras disparas; el Barrett y la escopeta apuntan al mantener y disparan al soltar
 function autoAim(e, w, dt) {
   if (!zoom) held = 0;
-  if (!w.scope) {
-    if (input.fire && (!e.reload || (w.shell && e.ammo[e.weapon].mag))) { if (!zoom) { zoom = 1; held = 1; } relax = .22; } else if (held && !input.fire && (relax -= dt) <= 0) zoom = held = 0; // aguanta un instante para no parpadear entre tiros
+  if (!w.scope && !w.shell) {
+    if (input.fire && !e.reload) { if (!zoom) { zoom = 1; held = 1; } relax = .22; } else if (held && !input.fire && (relax -= dt) <= 0) zoom = held = 0; // aguanta un instante para no parpadear entre tiros
     return false;
   }
-  if (input.fire) { if (input.trigger) { input.trigger = false; if (!e.ammo[e.weapon].mag) tryFire(e); else if (!e.reload) { zoom ||= 1; held = 1; unscope = 0; sound('dry'); } } return true; }
+  if (input.fire) { if (input.trigger) { input.trigger = false; if (!e.ammo[e.weapon].mag) tryFire(e); else if (!e.reload || w.shell) { e.reload = 0; zoom ||= 1; held = 1; unscope = 0; sound('dry'); } } return true; }
   input.trigger = false; e.shots = 0;
   if (held && e.next - now > .35) zoom = held = 0; // soltó con el cerrojo aún a medias: solo baja el arma
   else if (held && now >= e.next) { tryFire(e); held = 0; unscope = .12; }
@@ -2465,7 +2454,7 @@ let ally3d = null;
 seg('role', () => cfg.role, i => { // en plena partida cambia de arma al momento
   cfg.role = i; const e = me && ents.find(e => e.main); if (e) { e.main = ROLES[i].gun; if (e.alive) { e.weapon = e.main; e.reload = 0; giveGun(e); } } drawAlly();
 });
-const drawAuto = () => { $('touch').classList.toggle('auto', cfg.auto); $('auto').setAttribute('aria-pressed', cfg.auto); $('autoText').textContent = cfg.auto ? 'Se apunta solo mientras disparas. Con el Barrett, mantén para apuntar y suelta para disparar.' : 'Apuntas tú con el clic derecho o el botón Apuntar.'; $('fireKey').textContent = cfg.auto ? 'disparar (Barrett: mantén y suelta) / apuntar o cambiar aumento' : 'disparar / apuntar (la mira tiene 2 aumentos)'; };
+const drawAuto = () => { $('touch').classList.toggle('auto', cfg.auto); $('auto').setAttribute('aria-pressed', cfg.auto); $('autoText').textContent = cfg.auto ? 'Se apunta solo mientras disparas. Con el Barrett y la escopeta, mantén para apuntar y suelta para disparar.' : 'Apuntas tú con el clic derecho o el botón Apuntar.'; $('fireKey').textContent = cfg.auto ? 'disparar (Barrett y escopeta: mantén y suelta) / apuntar o cambiar aumento' : 'disparar / apuntar (la mira tiene 2 aumentos)'; };
 $('auto').onclick = () => { cfg.auto = !cfg.auto; save(); drawAuto(); }; drawAuto();
 for (const k of ['sens', 'vol']) { $(k).value = cfg[k]; $(k).oninput = e => { cfg[k] = +e.target.value; save(); if (out) out.gain.value = cfg.vol; }; }
 function play(fresh) {
