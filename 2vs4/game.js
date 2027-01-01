@@ -2194,7 +2194,7 @@ function view(dt) {
   const scoped = me?.alive && zoom && WEAPONS[me.weapon].scope;
   camera.fov += (fov - camera.fov) * Math.min(1, dt * (scoped ? 30 : 16)); camera.updateProjectionMatrix();
   const show = playing || (me && phase !== 'menu') ? me.alive && !scoped : false; vm.root.visible = show;
-  $('scope').hidden = !scoped; lens = !!scoped;
+  if ($('scope').hidden === !!scoped) $('scope').hidden = !scoped; lens = !!scoped;
   if (!show) return;
   const w = WEAPONS[me.weapon], g = vm.guns[me.weapon]; for (const k in vm.guns) vm.guns[k].visible = k === me.weapon;
   vm.ads += ((zoom && !w.scope ? 1 : 0) - vm.ads) * Math.min(1, dt * 14); vm.kick *= Math.exp(-dt * 13); vm.swap = Math.max(0, vm.swap - dt * 2.6);
