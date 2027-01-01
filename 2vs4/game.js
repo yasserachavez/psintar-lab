@@ -663,6 +663,19 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   { const m = bake(props, [], props3); m.castShadow = true; root.add(props); zones(m); }
   mesh(merge(signs), surf({ map: atlas }, { d: [.8, .08, .25, .05], rough: .55 }), 0, 0, 0).castShadow = false;
 
+  // Ponchallantas: cuatro puntas de varilla corrugada soldadas, tres apoyadas y una hacia arriba. Son bajos: no estorban al caminar
+  {
+    const N = 20, L = .25, r = .017, rust = [0x54382a, 0x452e25, 0x5e3d2a].map(c => new THREE.Color(c)), parts = [{ g: new THREE.IcosahedronGeometry(.032, 0), c: new THREE.Color(0x3a3230), m: [.45, .5] }], up = V(0, 1, 0);
+    const ribs = isTouch ? 0 : 6, line = [new THREE.Vector2(0, 0), new THREE.Vector2(r, 0)]; for (let i = 0; i < ribs; i++) { const y = (i + .5) / ribs * L; line.push(new THREE.Vector2(r * 1.16, y), new THREE.Vector2(r, y + L / ribs / 2)); } if (!ribs) line.push(new THREE.Vector2(r, L)); line.push(new THREE.Vector2(0, L)); const thin = [];
+    for (let i = 0; i < 4; i++) { const a = i * 2.094, d = i < 3 ? V(Math.cos(a) * .943, -.333, Math.sin(a) * .943) : up; const q = new THREE.Quaternion().setFromUnitVectors(up, d); parts.push({ g: new THREE.LatheGeometry(line, 5).applyQuaternion(q), c: pick(rust), m: [.3, .35] }); thin.push({ g: new THREE.CylinderGeometry(r, r, L, 4, 1, true).translate(0, L / 2, 0).applyQuaternion(q) }); }
+    const im = new THREE.InstancedMesh(merge(parts), twin(props3), N), o = new THREE.Object3D(), c = new THREE.Color();
+    for (let i = 0; i < N; i++) { // uno por tramo, a un lado u otro de la raya y nunca bajo un vehículo
+      let x, z, t = 0; do { x = (i % 2 ? 1 : -1) * rnd(.5, 5.3); z = ((i + rnd(.1, .9)) / N - .5) * 102; } while (solids.some(b => b.y0 < .5 && x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 - .5 && z < b.z1 + .5) && ++t < 40);
+      o.position.set(x, L / 3 + .004, z); o.rotation.set(rnd(-.06, .06), rnd(6.283), rnd(-.06, .06)); o.scale.setScalar(t < 40 ? rnd(.9, 1.15) : 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setScalar(rnd(.8, 1.25)));
+    }
+    im.receiveShadow = true; im.computeBoundingSphere(); root.add(im); root.userData.spikes = im; im.userData.thin = merge(thin); // su sombra es demasiado fina para el mapa de sombras: se proyecta aparte
+  }
+
   // Vegetación: matas bajas dentro (no tapan a nadie), arbustos y árboles detrás de la barrera
   { const p = [], n = [], ix = []; for (let i = 0; i < 5; i++) { const a = i * 1.257, x = Math.cos(a) * .1, z = Math.sin(a) * .1, tx = Math.cos(a) * .24, tz = Math.sin(a) * .24, k = p.length / 3; p.push(x - z * .3, 0, z + x * .3, x + z * .3, 0, z - x * .3, tx, rnd(.7, 1), tz); for (let q = 0; q < 3; q++) n.push(0, 1, 0); ix.push(k, k + 1, k + 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix);
@@ -807,6 +820,7 @@ function setNight(on) {
   sky.color.setHex(on ? 0x8ea6e6 : 0xf2ece4); sky.groundColor.setHex(on ? 0x3a4060 : 0xb8b4b0); const lit = cur.lamps.length > 0; sky.intensity = (on ? lit ? .85 : 1.9 : 1.7) * (HD ? on ? .85 : .62 : 1); // sin lámparas, la luna alumbra más
   sun.color.setHex(on ? 0xa9c1ff : 0xffe9cc); sun.intensity = on ? lit ? 1.15 : 2.1 : HD ? 3.7 : 2.8; sun.position.copy(on ? MOON : SUN).multiplyScalar(80); baked = false; // la luna da sus propias sombras
   scene.fog.color.setHex(on ? 0x18264c : 0xa9cdea); scene.fog.near = on ? 60 : 45; scene.fog.far = on ? 230 : 250; vmSky.intensity = (on ? .8 : 2.2) * (HD ? .5 : 1); vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffe4c8);
+  { const L = sun.position, kx = L.x / L.y, kz = L.z / L.y, Y = .012; spikeShade.matrix.set(1, -kx, 0, kx * Y, 0, 0, 0, Y, 0, -kz, 1, kz * Y, 0, 0, 0, 1); spikeShade.matrixWorldNeedsUpdate = true; spikeShade.material.opacity = on ? .4 : .55; }
   for (const k in MAPS) if (MAPS[k].night) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on && cur.lamps.length > 0; s.l.intensity = 0; s.lamp = null; s.k = 0; } dirty = 2;
 }
 const turnNight = () => { night.next = !night.next; setNight(!night.next); }; // día, noche, día, noche… next: si toca noche en la próxima ronda
@@ -969,6 +983,8 @@ const gunGeo = {}, botGun = id => gunGeo[id] ||= bake(gunModel(id, false, true))
 // Sombra redonda bajo cada personaje: evita recalcular todo el mapa de sombras en cada fotograma
 // Silueta aplastada contra el suelo en la dirección del sol; la plantilla evita que se sume sobre sí misma
 const castMat = new THREE.MeshBasicMaterial({ forceSinglePass: true, color: 0x0b0a0c, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+// Sombra de los ponchallantas: las mismas piezas aplastadas contra el asfalto (setNight las orienta según el sol o la luna)
+const spikeShade = (() => { const s = MAPS.carretera.root.userData.spikes, m = new THREE.InstancedMesh(s.userData.thin, castMat.clone(), s.count); m.instanceMatrix = s.instanceMatrix; m.frustumCulled = false; MAPS.carretera.root.add(m); return m; })();
 const shadeGeo = new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), shadeMat = new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(.35, 'rgba(255,255,255,.75)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), color: 0x0a090a, transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
 const SKIN = [0xb67f5c, 0xc99470], HOODIE = 0x34343c;
 // Palestina negra: rejilla de rombos y franjas en gris claro
