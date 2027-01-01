@@ -294,19 +294,18 @@ function sandbags(x, z, w, d, h) {
     }
   }
 }
-// --- Mapa: muros y bloques de cemento gris, coberturas y terrazas de sacos de arena
+// --- Mapa: muros y bloques de cemento gris, y coberturas de sacos de arena
 for (const s of [-1, 1]) {
   if (s < 0) block(s * (HX + .5), 0, 0, 1, 4.2, HZ * 2 + 2, M.wall, 4); // el muro este lleva la grieta
   block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.wall, 4);
 }
 // Cuatro bloques iguales, centrados y simétricos: entre ellos queda una cruz recta
 const BX = 10.75, BZ = 11.25, BW = 12.5, BD = 13.5; // centro y medidas de cada bloque
-// La esquina interior de cada uno es una terraza baja (1,1 m): se sube de un salto y domina el cruce
+// A cada uno le falta la esquina interior: un hueco abierto hacia el cruce
 const TER = 3.6, IX = BX - BW / 2, IZ = BZ - BD / 2;
 for (const x of [-1, 1]) for (const z of [-1, 1]) {
   block(x * (BX + TER / 2), 0, z * BZ, BW - TER, 4.6, BD, M.wall, 4);
   block(x * (IX + TER / 2), 0, z * (BZ + TER / 2), TER, 4.6, BD - TER, M.wall, 4);
-  sandbags(x * (IX + TER / 2), z * (IZ + TER / 2), TER, TER, 1.1);
 }
 const cover = sandbags;
 for (const s of [-1, 1]) {
