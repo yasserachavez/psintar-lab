@@ -12,10 +12,10 @@ const dirFrom = (yaw, pitch) => V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pit
 const WEAPONS = {
   ak: { name: 'AK-47', dmg: 33, head: 3.6, rate: .1, mag: 30, res: 90, reload: 2.4, auto: true, spread: .004, move: .05, kick: .017, speed: 5.4, zoom: [52], hold: [.17, -.17, -.42], sight: .105 },
   sniper: { name: 'Barrett .50', tag: 'Barrett', dmg: 112, head: 3, rate: 1.35, mag: 5, res: 20, reload: 3.1, spread: .075, move: .09, kick: .05, speed: 4.9, zoom: [28, 11], scope: true, hold: [.185, -.215, -.43], sight: .13 },
-  pistol: { name: 'Pistola 9 mm', tag: '9 mm', dmg: 27, head: 3.8, rate: .15, mag: 15, res: 45, reload: 1.6, spread: .006, move: .03, kick: .016, speed: 5.8, zoom: [58], hold: [.15, -.16, -.48], sight: .068 },
+  shotgun: { name: 'M590A1', dmg: 14, pellets: 9, head: 1.5, rate: .85, mag: 8, res: 32, reload: .55, shell: true, spread: .05, move: .02, kick: .06, speed: 5.3, zoom: [60], hold: [.165, -.165, -.4], sight: .0795 }, // escopeta de bombeo: nueve perdigones y se carga de uno en uno
   lmg: { name: 'M249', dmg: 30, head: 3.4, rate: .075, mag: 60, res: 180, reload: 5, auto: true, burst: 12, spread: .008, move: .06, kick: .014, speed: 4.6 }, // solo la lleva el jefe de Brasil
 };
-const ORDER = ['ak', 'sniper', 'pistol'];
+const ORDER = ['ak', 'sniper', 'shotgun'];
 const LEVELS = [ // brain: cuánto usan la cabeza (cubrirse, rodear, oír); drop: lo rápido que bajan la mira si te tiras al suelo
   { react: .9, err: .12, turn: 4, dmg: .6, brain: .45, drop: 1.8 },
   { react: .55, err: .075, turn: 6.5, dmg: .85, brain: .8, drop: 2.6 },
@@ -1243,26 +1243,27 @@ function gunModel(id, open = false, low = false) { // open: bípode desplegado, 
     side(F, [[-.205, -.045], [-.06, -.045], [-.056, -.056], [-.06, -.158], [-.07, -.166], [-.195, -.166], [-.205, -.156]], .082, { p: mag, x: -.018, bev: .008, seg: 3 }); side(K, [[-.19, -.022], [-.075, -.022], [-.07, -.05], [-.195, -.05]], .06, { p: mag, x: -.01, bev: .004 }); for (const z of [-.17, -.132, -.094]) side(D, [[z - .003, -.06], [z + .003, -.06], [z + .003, -.15], [z - .003, -.15]], .085, { p: mag, x: -.018, bev: .001 });
     for (let i = 0; i < 9; i++) { const t = i / 8, a = t * 1.9, x = -.026 - Math.sin(a) * .036, y = -.036 + t * .088; rod(B, .0052, [x, y, -.172], [x, y, -.128], .0052, mag); rod(C, .0036, [x, y, -.172], [x, y, -.19], .001, mag); rod(D, .006, [x, y, -.15], [x, y, -.143], .006, mag); }
     g.userData.muzzle = V(0, .042, -.79);
-  } else {
-    const K = mat(0x2a2c31, .5, .36), F = mat(0x1a1a1d, 0, .62), D = mat(0x050506, 0, .9), E = mat(0x6a6d74, .7, .32), B = mat(0x7c8087, .9, .28), T = mat(0x0c0c0e, 0, .92);
-    // Corredera: laterales biselados, estrías, ventana con la recámara a la vista y boca
-    const top = [[-.0162, .0185], [.0162, .0185], [.0162, .042], [.011, .0535], [-.011, .0535], [-.0162, .042]]; bar(K, top, -.1, .0425, .0016); bar(K, top, -.1645, -.1, .0016);
-    for (const s of [-1, 1]) for (const [z0, n] of [[-.002, 7], [-.15, 4]]) for (let k = 0; k < n; k++) { const z = z0 + k * .0056; side(D, [[z, .0205], [z + .0024, .0205], [z + .0052, .041], [z + .0028, .041]], .0008, { x: s * .0162, bev: 0 }); }
-    side(D, [[-.083, .034], [-.03, .034], [-.03, .0538], [-.083, .0538]], .0215, { x: .0064, bev: .0005, seg: 1 }); side(B, [[-.08, .036], [-.034, .036], [-.034, .0542], [-.08, .0542]], .0221, { x: .0066, bev: .0012, seg: 1 }); side(E, [[-.03, .034], [-.012, .034], [-.012, .0375], [-.03, .0375]], .002, { x: .0162, bev: .0005, seg: 1 }); // extractor
-    turn(E, [[.001, -.158], [.0088, -.159], [.0088, -.1695], [.0082, -.1705], [.0058, -.1705], [.0058, -.16], [.001, -.16]], 0, .037, g, 24); turn(D, [[.001, -.1606], [.0058, -.1607]], 0, .037); turn(E, [[.001, -.16], [.0048, -.161], [.0048, -.1672], [.001, -.168]], 0, .0215);
-    b(D, .03, .0012, .2, 0, .0182, -.06); b(K, .012, .0008, .18, 0, .0537, -.065); // junta y franja mate
-    // Armazón de polímero de una pieza, con el hueco del gatillo
-    side(F, [[-.155, .0178], [.046, .0178], [.058, .0135], [.062, .007], [.05, .001], [.046, -.008], [.05, -.03], [.064, -.083], [.0665, -.096], [.062, -.1], [.024, -.1], [.0195, -.094], [.016, -.07], [.006, -.046], [-.001, -.0385], [-.046, -.041], [-.06, -.039], [-.066, -.03], [-.0685, -.012], [-.074, -.0045], [-.155, -.003]], .0275, { bev: .004, seg: 3, holes: [[[-.058, -.006], [-.056, -.026], [-.048, -.0325], [-.014, -.0325], [-.003, -.026], [.0, -.014], [-.006, -.0055], [-.03, -.0045]]] });
-    for (let k = 0; k < 4; k++) side(D, [[-.147 + k * .0165, -.0036], [-.14 + k * .0165, -.0036], [-.14 + k * .0165, .0005], [-.147 + k * .0165, .0005]], .0282, { bev: 0 }); for (const s of [-1, 1]) side(D, [[-.15, .0035], [-.084, .0035], [-.084, .0052], [-.15, .0052]], .0008, { x: s * .0137, bev: 0 }); // riel
-    // Cachas punteadas, estrías al frente y detrás
-    if (!low) for (const s of [-1, 1]) for (let k = 0; k < 11; k++) for (let i = 0; i < 5; i++) { const y = -.022 - k * .0062, z = .0205 + i * .0062 - (y + .022) * .25 + (k % 2) * .0031; if (i === 4 || (k > 7 && i < 1)) continue; const q = mesh(new THREE.ConeGeometry(.0026, .0016, 4), T, s * .0141, y, z, g); q.rotation.z = s * -Math.PI / 2; }
-    for (let k = 0; k < 7; k++) b(T, .016, .0022, .0035, 0, -.03 - k * .0085, .0492 + k * .0021, .24);
-    // Mandos
-    side(E, [[-.03, .0105], [.016, .0105], [.018, .0145], [-.024, .0155]], .0022, { x: -.0146, bev: .0007, seg: 1 }); side(E, [[-.05, .0085], [-.04, .0085], [-.04, .0125], [-.05, .0125]], .0305, { bev: .0008, seg: 1 }); side(E, [[.006, -.021], [.0125, -.0215], [.013, -.0285], [.0075, -.029]], .0315, { bev: .001, seg: 1 }); if (!low) for (const [y, z] of [[.009, .03], [.0065, -.0135], [.004, .0425]]) pin(E, .0021, y, z, .0283);
-    tube(T, .0031, [[0, -.002, -.024], [0, -.012, -.0225], [0, -.021, -.027], [0, -.027, -.033]], g, 10); tube(E, .0013, [[0, -.005, -.0275], [0, -.014, -.0262], [0, -.0225, -.0305]], g, 8);
-    // Miras: alza con muesca y punto rojo
-    side(K, [[.02, .053], [.036, .053], [.036, .0575], [.024, .0575]], .0225, { bev: .0008, seg: 1 }); for (const s of [-1, 1]) side(K, [[.022, .056], [.036, .056], [.036, .0668], [.027, .0668]], .0068, { x: s * .0078, bev: .0008, seg: 1 }); side(sight, [[-.156, .053], [-.143, .053], [-.143, .0655], [-.148, .0665], [-.1515, .0655]], .0048, { bev: .0008, seg: 1 });
-    side(F, [[.0245, -.092], [.062, -.092], [.068, -.1105], [.03, -.1105]], .0225, { p: mag, bev: .002 }); side(F, [[.02, -.103], [.0715, -.103], [.074, -.1125], [.0205, -.1125]], .029, { p: mag, bev: .003 }); g.userData.muzzle = V(0, .037, -.18);
+  } else { // M590A1 negra: cañón pesado, tubo cargador, miras de anillo y culata de polímero
+    const K = mat(0x1a1b1e, .35, .52), M = mat(0x26282c, .5, .44), E = mat(0x5f6269, .7, .34), F = mat(0x121214, 0, .74), D = mat(0x040405, 0, .9), R = mat(0x0c0c0d, 0, .9), pump = new THREE.Group(); g.add(pump); g.userData.pump = pump;
+    // Cajón redondeado por arriba, ventana de expulsión y guardamonte
+    bar(K, [[-.0195, -.02], [.0195, -.02], [.0215, -.012], [.0215, .036], [.017, .051], [.008, .0575], [-.008, .0575], [-.017, .051], [-.0215, .036], [-.0215, -.012]], -.19, .062, .003);
+    side(D, [[-.135, .016], [-.05, .016], [-.05, .042], [-.135, .042]], .002, { x: .0212, bev: 0 }); side(E, [[-.131, .019], [-.056, .019], [-.056, .039], [-.131, .039]], .002, { x: .0218, bev: .0006 }); side(D, [[-.155, -.0215], [-.045, -.0215], [-.045, -.019], [-.155, -.019]], .027, { bev: 0 }); side(E, [[-.15, -.0225], [-.06, -.0215], [-.06, -.0195], [-.15, -.0195]], .019, { bev: .0006 }); // ventana y teja de carga
+    for (const [y, z] of [[-.008, -.02], [-.006, .035], [.004, -.168]]) pin(E, .0034, y, z, .0442); side(E, [[.03, .056], [.05, .056], [.048, .0625], [.033, .0625]], .012, { bev: .0015 }); // pasadores y seguro de arriba
+    tube(M, .0042, [[0, -.02, -.046], [0, -.042, -.044], [0, -.054, -.028], [0, -.055, .006], [0, -.046, .026], [0, -.024, .032]]); tube(E, .0034, [[0, -.018, -.002], [0, -.03, -.003], [0, -.041, -.01], [0, -.045, -.015]], g, 8);
+    // Cañón de 20 pulgadas, tubo cargador hasta la boca, abrazadera y riel de bayoneta
+    turn(M, [[.001, -.18], [.0185, -.181], [.0185, -.214], [.0145, -.222], [.0135, -.45], [.0135, -.768], [.0125, -.772], [.0092, -.772], [.0092, -.75], [.001, -.75]], 0, .035, g, 26); turn(D, [[.001, -.7495], [.0092, -.7496]], 0, .035);
+    turn(K, [[.001, -.18], [.0142, -.181], [.0142, -.7], [.0165, -.701], [.0165, -.735], [.014, -.742], [.006, -.745], [.001, -.746]], 0, .002, g, 24); side(K, [[-.712, -.016], [-.684, -.016], [-.684, .05], [-.712, .05]], .0315, { bev: .005, seg: 3 }); side(M, [[-.752, -.0225], [-.69, -.0225], [-.69, -.0135], [-.752, -.0135]], .011, { bev: .0015 }); rod(E, .003, [-.0185, .018, -.698], [.0185, .018, -.698]);
+    tube(E, .0026, [[-.006, -.0155, -.722], [-.006, -.03, -.718], [.006, -.03, -.718], [.006, -.0155, -.722]], g, 10);
+    // Miras: anillo trasero con alas y poste con punto rojo
+    side(K, [[-.035, .056], [.012, .056], [.01, .0635], [-.032, .0635]], .024, { bev: .0015 }); { const q = mesh(new THREE.TorusGeometry(.0078, .0023, 8, low ? 10 : 22), K, 0, .0795, -.01, g); q.castShadow = true; } b(K, .005, .01, .006, 0, .067, -.01); for (const t of [-1, 1]) side(K, [[-.018, .062], [-.002, .062], [-.005, .088], [-.014, .088]], .003, { x: t * .0135, bev: .001 });
+    side(K, [[-.752, .046], [-.716, .046], [-.722, .058], [-.744, .058]], .014, { bev: .002 }); side(K, [[-.744, .056], [-.726, .056], [-.731, .077], [-.739, .077]], .0052, { bev: .001 }); rod(sight, .0042, [0, .069, -.733], [0, .0822, -.733], .0038);
+    // Guardamanos de bombeo con costillas y sus dos barras
+    turn(F, [[.0148, -.285], [.024, -.287], [.0262, -.295], [.0262, -.462], [.024, -.47], [.0148, -.472]], 0, .002, pump, 22); for (let k = 0; k < 9; k++) turn(F, [[.0255, -.299 - k * .0182], [.0285, -.302 - k * .0182], [.0285, -.309 - k * .0182], [.0255, -.312 - k * .0182]], 0, .002, pump, 22); for (const t of [-1, 1]) side(E, [[-.29, -.002], [-.15, -.002], [-.15, .005], [-.29, .005]], .0026, { x: t * .0168, p: pump, bev: .0005 });
+    // Culata con empuñadura marcada y cantonera de goma
+    side(F, [[.05, .046], [.085, .043], [.125, .03], [.2, .034], [.318, .032], [.322, -.088], [.3, -.092], [.21, -.062], [.15, -.046], [.124, -.066], [.104, -.108], [.082, -.118], [.056, -.108], [.045, -.07], [.04, -.03], [.046, -.018]], .034, { bev: .011, seg: 4 }); side(R, [[.316, .035], [.336, .032], [.342, -.03], [.337, -.092], [.318, -.094]], .037, { bev: .005, seg: 3 }); for (let k = 0; k < 8; k++) b(D, .0375, .002, .008, 0, .018 - k * .013, .335);
+    if (!low) for (const t of [-1, 1]) for (let k = 0; k < 7; k++) { const q = b(D, .0008, .0022, .036, t * .0172, -.04 - k * .009, .074 + k * .0018); q.rotation.x = .1; } rod(E, .003, [-.012, -.083, .285], [.012, -.083, .285]); tube(E, .0026, [[-.006, -.08, .285], [-.006, -.1, .285], [.006, -.1, .285], [.006, -.08, .285]], g, 10);
+    if (!low) { const S = mat(0x9c1f1c, 0, .5), L = mat(0xc49a45, .85, .3); rod(S, .0098, [0, -.02, -.1], [0, -.02, -.148], .0098, mag, 16); rod(L, .0101, [0, -.02, -.1], [0, -.02, -.085], .0101, mag, 16); rod(L, .0112, [0, -.02, -.086], [0, -.02, -.083], .0112, mag, 16); } // el cartucho que entra al recargar
+    g.userData.muzzle = V(0, .035, -.78); if (low) pump.position.z = .1;
   }
   return g;
 }
@@ -1585,7 +1586,7 @@ function sound(k, e, vol = 1) {
   let dest = out;
   if (e && e !== me) {
     const dx = e.pos.x - camera.position.x, dz = e.pos.z - camera.position.z, d = Math.hypot(dx, dz), g = AC.createGain(), p = AC.createStereoPanner();
-    g.gain.value = vol * (/ak|sniper|pistol|lmg|blast/.test(k) ? 1 / (1 + d * .09) : Math.max(0, 1 - d / 20) * 1.3); if (g.gain.value < .01) return;
+    g.gain.value = vol * (/ak|sniper|shotgun|lmg|blast/.test(k) ? 1 / (1 + d * .09) : Math.max(0, 1 - d / 20) * 1.3); if (g.gain.value < .01) return;
     p.pan.value = clamp((dx * Math.cos(camera.rotation.y) - dz * Math.sin(camera.rotation.y)) / (d + 1), -.9, .9); g.connect(p); p.connect(out); dest = g;
   }
   switch (k) {
@@ -1594,7 +1595,7 @@ function sound(k, e, vol = 1) {
     case 'lmg': hiss(dest, 'lowpass', 4300, .15, .85, 0, 420); tone(dest, 'triangle', 165, 42, .11, .8); hiss(dest, 'bandpass', 3100, .03, .16, .02); break;
     case 'blast': hiss(dest, 'lowpass', 3200, 1.1, 1.3, 0, 90); tone(dest, 'sine', 95, 22, .8, 1.2); hiss(dest, 'bandpass', 900, .4, .4, .1); break;
     case 'beep': tone(dest, 'square', 1700, 1700, .05, .16); break;
-    case 'pistol': hiss(dest, 'lowpass', 6500, .11, .55, 0, 900); tone(dest, 'triangle', 280, 80, .08, .5); break;
+    case 'shotgun': hiss(dest, 'lowpass', 4800, .34, 1, 0, 240); tone(dest, 'triangle', 130, 32, .2, 1); tone(dest, 'sine', 62, 26, .28, .6); for (const [t, f] of [[.26, 1500], [.44, 2300]]) { hiss(dest, 'bandpass', f, .06, .42, t); tone(dest, 'square', f * .3, f * .2, .03, .05, t); } break; // disparo y bombeo
     case 'step': hiss(dest, 'lowpass', 900, .07, .22 * vol, 0, 250); hiss(dest, 'bandpass', 1900, .03, .06); break;
     case 'jump': hiss(dest, 'bandpass', 700, .1, .12); break;
     case 'out': hiss(dest, 'bandpass', 2200, .05, .3); tone(dest, 'square', 900, 500, .03, .06); break;
@@ -1673,24 +1674,22 @@ const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(.05, 0), new THREE.Me
 const flashLight = new THREE.PointLight(0xffc070, 0, 9, 1.5); scene.add(flashLight);
 const vmMat = twin(gunMat);
 for (const id of ORDER) {
-  const g = gunModel(id), sleeve = flat(HOODIE), glove = flat(SKIN[0]), front = id === 'pistol' ? [-.015, -.07, .03] : [-.01, -.02, -.28];
-  const finger = (r, ...pts) => { mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => V(...q))), 12, r, 9), glove, 0, 0, 0, g); for (const q of [pts[0], pts[pts.length - 1]]) mesh(new THREE.SphereGeometry(r, 9, 7), glove, ...q, g); };
-  const lump = (r, x, y, z, a, c, e) => mesh(new THREE.SphereGeometry(r, 14, 10), glove, x, y, z, g).scale.set(a, c, e);
+  const g = gunModel(id), sleeve = flat(HOODIE), glove = flat(SKIN[0]), pump = g.userData.pump, front = pump ? [-.01, -.03, -.37] : [-.01, -.02, -.28]; let to = g;
+  const finger = (r, ...pts) => { mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => V(...q))), 12, r, 9), glove, 0, 0, 0, to); for (const q of [pts[0], pts[pts.length - 1]]) mesh(new THREE.SphereGeometry(r, 9, 7), glove, ...q, to); };
+  const lump = (r, x, y, z, a, c, e) => mesh(new THREE.SphereGeometry(r, 14, 10), glove, x, y, z, to).scale.set(a, c, e);
   { // mano derecha: palma tras la empuñadura, dedos que la rodean por delante y el índice en el gatillo
-    const [Z, Y] = id === 'ak' ? [.045, -.045] : id === 'sniper' ? [.09, -.068] : [.034, -.042], w = .019; lump(.03, .012, Y - .008, Z + .034, .95, 1.25, .8); lump(.024, .019, Y + .012, Z + .018, .7, 1, 1.1);
+    const [Z, Y] = id === 'ak' ? [.045, -.045] : id === 'sniper' ? [.09, -.068] : [.064, -.052], w = .019; lump(.03, .012, Y - .008, Z + .034, .95, 1.25, .8); lump(.024, .019, Y + .012, Z + .018, .7, 1, 1.1);
     for (let k = 0; k < 3; k++) { const y = Y - .004 - k * .0185, z = Z + k * .0055; finger(.0092 - k * .0005, [w + .006, y, z + .022], [w + .005, y, z - .012], [.004, y - .001, z - .03], [-w, y, z - .019], [-w - .002, y + .001, z - .002]); }
     finger(.0086, [w + .005, Y + .022, Z + .018], [w + .004, Y + .03, Z - .018], [.013, Y + .027, Z - .045]); finger(.0098, [.008, Y + .024, Z + .036], [-.012, Y + .032, Z + .026], [-w - .001, Y + .031, Z - .002], [-w, Y + .03, Z - .022]);
   }
-  if (id === 'pistol') { // mano izquierda envolviendo a la derecha
-    lump(.028, -.026, -.05, .046, .7, 1.25, 1); for (let k = 0; k < 4; k++) { const y = -.036 - k * .0175, z = .03 + k * .005; finger(.0088 - k * .0004, [-.03, y, z + .018], [-.031, y, z - .018], [-.012, y - .001, z - .045], [.016, y, z - .036], [.03, y, z - .018]); } finger(.0092, [-.026, -.02, .046], [-.027, -.006, .018], [-.0235, -.003, -.012]);
-  } else { // mano izquierda sosteniendo por debajo
-    const Y = id === 'ak' ? -.006 : -.012, Z = id === 'ak' ? -.295 : -.255, w = id === 'ak' ? .026 : .027; lump(.034, -.004, Y - .018, Z + .01, 1.05, .62, 1.35);
+  to = pump || g; { // mano izquierda sosteniendo por debajo; en la escopeta va y viene con el bombeo
+    const Y = id === 'ak' ? -.006 : pump ? -.019 : -.012, Z = id === 'ak' ? -.295 : pump ? -.38 : -.255, w = id === 'ak' ? .026 : pump ? .0285 : .027; lump(.034, -.004, Y - .018, Z + .01, 1.05, .62, 1.35);
     for (let k = 0; k < 4; k++) finger(.0092 - (k === 3 ? .001 : 0), [-.01, Y - .018, Z - .032 + k * .02], [.014, Y - .016, Z - .034 + k * .02], [w + .007, Y + .004, Z - .034 + k * .019], [w + .004, Y + .027, Z - .032 + k * .018]); finger(.01, [-.014, Y - .016, Z + .034], [-w - .006, Y - .002, Z + .014], [-w - .005, Y + .02, Z - .014]);
   }
-  for (const [x, y, z, ex, ez] of [[.012, -.055, .06, .09, .4], [...front, -.17, front[2] + .36]]) {
-    const a = V(x, y, z + .02), b = V(ex, y - .17, ez), s = mesh(new THREE.CylinderGeometry(.034, .055, a.distanceTo(b), 10), sleeve, 0, 0, 0, g); s.position.copy(a).add(b).multiplyScalar(.5); s.quaternion.setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize());
+  for (const [x, y, z, ex, ez] of [[.012, -.055, pump ? .09 : .06, .09, .4], [...front, -.17, front[2] + .36]]) {
+    const a = V(x, y, z + .02), b = V(ex, y - .17, ez), s = mesh(new THREE.CylinderGeometry(.034, .055, a.distanceTo(b), 10), sleeve, 0, 0, 0, z < 0 ? to : g); s.position.copy(a).add(b).multiplyScalar(.5); s.quaternion.setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize());
   }
-  bake(g.userData.mag, [], vmMat); if (g.userData.bolt) bake(g.userData.bolt, [], vmMat); bake(g, [g.userData.mag, g.userData.bolt], vmMat);
+  bake(g.userData.mag, [], vmMat); for (const q of [g.userData.bolt, pump]) if (q) bake(q, [], vmMat); bake(g, [g.userData.mag, g.userData.bolt, pump], vmMat);
   g.visible = false; vm.root.add(g); vm.guns[id] = g;
 }
 
@@ -1699,7 +1698,7 @@ let ents = [], me = null, phase = 'menu', phaseT = 0, now = 0, score = [0, 0], s
 const input = { x: 0, z: 0, jump: false, crouch: 0, hold: -1, fire: false, aim: false, trigger: false };
 const keys = {};
 const NAMES = [['Picoporte'], ['Ceniza', 'Yesca', 'Tizón', 'Lumbre']];
-const ROLES = [{ gun: 'sniper', text: 'Usa el Barrett .50. Si se queda sin balas, saca la pistola.' }, { gun: 'ak', text: 'Usa la AK-47. Si se queda sin balas, saca la pistola.' }];
+const ROLES = [{ gun: 'sniper', text: 'Usa el Barrett .50. Si se queda sin balas, saca la escopeta.' }, { gun: 'ak', text: 'Usa la AK-47. Si se queda sin balas, saca la escopeta.' }];
 function newEnt(team, name, bot, boss = false, chief = false) {
   return { team, name, bot, pos: V(), vel: V(), yaw: 0, pitch: 0, h: STAND, eye: 1.6, duck: false, ground: true, stride: 0, hp: 100, alive: true, kills: 0, deaths: 0, weapon: 'ak', ammo: {}, next: 0, reload: 0, punch: 0, punchY: 0, shots: 0, deadT: 0, boss, chief, nades: 0, toss: 0, body: soldier(team, cur.street && !chief, boss, chief, bot && !team, !!team && !!cur.bare && !chief), ai: {} };
 }
@@ -1723,18 +1722,18 @@ function warm() {
 const shuffle = l => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 const deck = all => { let left = [], last = null; return () => { if (!left.length) { left = shuffle(all); if (left[left.length - 1] === last) left.reverse(); } return last = left.pop(); }; }; // salen todos antes de repetir, y nunca dos veces seguidas
 const nextPlan = deck(['parejas', 'tres y uno', 'juntos', 'dispersos']);
-const nextGuns = deck([['ak', 'sniper', 'pistol'], ['ak', 'ak', 'sniper'], ['pistol', 'ak', 'sniper'], ['ak', 'pistol', 'pistol'], ['sniper', 'sniper', 'pistol'], ['ak', 'ak', 'pistol']]);
+const nextGuns = deck([['ak', 'sniper', 'shotgun'], ['ak', 'ak', 'sniper'], ['shotgun', 'ak', 'sniper'], ['ak', 'shotgun', 'shotgun'], ['sniper', 'sniper', 'shotgun'], ['ak', 'ak', 'shotgun']]);
 let squad = { plan: '', groups: [] };
 function newSquad() {
   const foes = shuffle(ents.filter(e => e.team && !e.boss)), n = foes.length, plan = nextPlan(), C = cur.cols, flip = pick([0, 1]), side = flip ? [C[3], C[2]] : [C[0], C[1]], other = flip ? [C[0], C[1]] : [C[3], C[2]];
   // Con el jefe fijo en su camión son tres a pie: él cuenta como el que va aparte o el que tiene escolta
   const parts = plan === 'dispersos' ? shuffle(C).slice(0, n).map(c => [1, c]) : plan === 'juntos' ? (n > 3 ? [[4, pick(C)]] : [[2, side[0]], [1, side[1]]]) : plan === 'parejas' ? (n > 3 ? [[2, pick(side)], [2, pick(other)]] : [[2, pick(side)], [1, pick(other), true]]) : n > 3 ? [[3, pick(side)], [1, pick(other)]] : [[3, pick(C)]];
   const guns = shuffle(nextGuns()), lead = cur.boss ? 'sniper' : 'ak'; let k = 0;
-  if (guns.filter(q => q === lead).length > 1) guns[guns.indexOf(lead)] = ['ak', 'sniper', 'pistol'].find(q => !guns.includes(q)); // contando la del jefe, nunca tres iguales
+  if (guns.filter(q => q === lead).length > 1) guns[guns.indexOf(lead)] = ['ak', 'sniper', 'shotgun'].find(q => !guns.includes(q)); // contando la del jefe, nunca tres iguales
   for (const e of foes) if (!e.chief) { e.weapon = guns.pop() || 'ak'; giveGun(e); }
   squad = { plan, groups: parts.map(([size, col, guard]) => ({ col, guard, who: foes.slice(k, k += size), step: 0, goal: null, first: 0, hold: 0 })) };
   if (cur.roofs) { // Brasil: las casas y los escondites cambian cada ronda
-    const first = foes.findIndex(e => e.weapon === 'sniper'); if (first > 0) foes.unshift(...foes.splice(first, 1)); foes.unshift(...foes.splice(foes.findIndex(e => e.chief), 1)); // el jefe y, si toca, el Barrett: arriba
+    const first = foes.findIndex(e => e.weapon === 'sniper'); if (first > 0) foes.unshift(...foes.splice(first, 1)); foes.unshift(...foes.splice(foes.findIndex(e => e.chief), 1)); if (foes[1]?.weapon === 'shotgun') { const q = foes.findIndex((e, i) => i > 1 && e.weapon !== 'shotgun'); if (q > 0) [foes[1], foes[q]] = [foes[q], foes[1]]; } // la escopeta, a la calle; el jefe y, si toca, el Barrett: arriba
     const hide = shuffle(cur.hides), a = hide[0], b = hide.find(q => flatD(V(q[0], 0, q[1]), V(a[0], 0, a[1])) > 6), sides = shuffle([-1, 1]); squad = { plan: 'defensa', groups: [] };
     foes.forEach((e, i) => {
       const g = { col: 0, who: [e], step: 0, goal: null, first: 0, hold: 0, goals: [] }; let at; squad.groups.push(g); e.ai.group = g; e.ai.slot = 0;
@@ -1772,7 +1771,7 @@ function newRound() {
     Object.assign(e, { yaw: side > 0 ? 0 : Math.PI, pitch: 0, hp: 100, alive: true, duck: false, prone: false, h: STAND, eye: 1.6, reload: 0, next: 0, punch: 0, punchY: 0, shots: 0, deadT: 0 });
     for (const k in WEAPONS) e.ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].res };
     e.main = e.bot && !e.team ? ROLES[cfg.role].gun : null; // el compañero respeta su especialidad
-    e.weapon = e.main || (e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'pistol']) : me.weapon);
+    e.weapon = e.main || (e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'shotgun']) : me.weapon);
     e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0, know: null, cov: null, covT: 0, dest: null, via: [], hop: null, hops: 0, hitT: -9, nerve: rnd(2, 4) };
     if (e.boss) { e.pos.copy(cur.boss); e.hp = 250; e.weapon = 'sniper'; e.ammo.sniper.mag = magOf(e); } // 250 de vida y siempre con Barrett
     if (e.chief) { e.hp = 250; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: 250 de vida y una granada
@@ -1847,15 +1846,18 @@ function stepNade(dt) {
   }
 }
 const magOf = e => WEAPONS[e.weapon].mag + (e.boss ? 2 : 0); // el jefe carga 2 balas más: 7
-function reload(e) { const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (e.reload || a.mag === magOf(e) || !a.res || !e.alive) return; e.reload = w.reload; if (e === me) zoom = 0; sound('out', e); }
+function reload(e) { const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (e.reload || a.mag === magOf(e) || !a.res || !e.alive) return; e.reload = w.reload; if (e === me) zoom = 0; if (!w.shell) sound('out', e); }
 const LYING = [['head', .12, .25, .48, .12], ['body', .29, 0, .3, -.1], ['body', .26, 0, .34, -.5], ['legs', .2, 0, .28, -.95], ['legs', .2, 0, .26, -1.3]]; // tendido: la cabeza delante y el resto detrás [zona, radio, abajo, arriba, adelante]
 function tryFire(e) {
-  const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (now < e.next || e.reload || !e.alive || phase === 'ready') return false;
+  const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (w.shell && e.reload && a.mag && now >= e.next && phase !== 'ready') e.reload = 0; // la recarga de la escopeta se corta disparando
+  if (now < e.next || e.reload || !e.alive || phase === 'ready') return false;
   if (!a.mag) { sound('dry', e); e.next = now + .25; reload(e); return false; }
   a.mag--; e.next = now + w.rate; e.shots++;
   const mv = Math.hypot(e.vel.x, e.vel.z) / 5.4, scoped = e.bot || zoom;
   let sp = (w.scope && scoped ? .0006 : w.spread * (scoped ? .6 : 1)) + w.move * (e.bot ? .35 : 1) * mv * mv + (e.ground ? 0 : .09); if (e.duck) sp *= e.prone ? .5 : .7;
   sp += w.scope ? 0 : Math.min(e.shots, 10) * .0011;
+  const hits = new Map(), side = V(Math.cos(e.yaw), 0, -Math.sin(e.yaw)), N = w.pellets || 1; let from;
+  for (let n = 0; n < N; n++) {
   const r = Math.sqrt(rnd()) * sp, th = rnd(6.283), d = dirFrom(e.yaw + e.punchY + Math.cos(th) * r, clamp(e.pitch + e.punch + Math.sin(th) * r, -1.55, 1.55));
   const o = V(e.pos.x, e.pos.y + e.eye, e.pos.z), wall = rayWorld(o, d);
   let best = wall.t, victim = null, zone = '';
@@ -1864,21 +1866,24 @@ function tryFire(e) {
     const { y } = t.pos, h = t.h, fx = -Math.sin(t.yaw), fz = -Math.cos(t.yaw);
     for (const [nm, r2, y0, y1, f = 0] of t.prone ? LYING : [['head', .17, h - .34, h + .01], ['body', .28, h * .45, h - .34], ['legs', .23, 0, h * .45]]) { const x = t.pos.x + fx * f, z = t.pos.z + fz * f, q = rayBox(o, d, x - r2, y + y0, z - r2, x + r2, y + y1, z + r2); if (q && q.t < best) { best = q.t; victim = t; zone = nm; } }
   }
-  const p = o.clone().addScaledVector(d, best), side = V(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
-  const from = o.clone().addScaledVector(d, .8).addScaledVector(side, e === me && zoom ? 0 : .12); from.y -= .1;
-  if (best > 2) (e.boss ? hotTracer : tracer)(from, p);
+  const p = o.clone().addScaledVector(d, best);
+  from = o.clone().addScaledVector(d, .8).addScaledVector(side, e === me && zoom ? 0 : .12); from.y -= .1;
+  if (best > 2 && n % 3 === 0) (e.boss ? hotTracer : tracer)(from, p);
   if (victim) {
-    if (victim !== me) puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, 7, .035); // polvo de la ropa
-    hurt(victim, e, w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1), zone === 'head', p, d);
-  } else if (wall.hit) { puff(p, wall.n, { dirt: 0x8d6a45, wood: 0xc79a62, sand: 0xd8c08c, grass: 0x5d9433, metal: 0xffd98a }[wall.kind] || 0xcfcac6, wall.kind === 'sand' ? 9 : 4); if (wall.kind !== 'sand') hole(p, wall.n); }
+    if (victim !== me) puff(p, d.clone().negate(), zone === 'head' ? 0xffd166 : 0xffffff, N > 1 ? 2 : 7, .035); // polvo de la ropa
+    const q = hits.get(victim) || { dmg: 0, head: 0, p, d }; hits.set(victim, q); q.head += zone === 'head' ? 1 / N : 0; // los perdigones se suman en un solo golpe
+    q.dmg += w.dmg * (zone === 'head' ? w.head : zone === 'legs' ? .75 : 1) * (w.scope ? 1 : N > 1 ? clamp(1.2 - best / 40, .25, 1) : clamp(1.1 - best / 110, .6, 1)) * (victim === me ? LEVELS[cfg.diff].dmg : 1);
+  } else if (wall.hit) { puff(p, wall.n, { dirt: 0x8d6a45, wood: 0xc79a62, sand: 0xd8c08c, grass: 0x5d9433, metal: 0xffd98a }[wall.kind] || 0xcfcac6, N > 1 ? 2 : wall.kind === 'sand' ? 9 : 4); if (wall.kind !== 'sand') hole(p, wall.n); }
   if (w.scope) { // Barrett: revienta donde pega y suelta fuego por la boca. Nunca encima de la cámara de J1
     if (victim ? victim !== me : wall.hit) boom(p, victim ? d.clone().negate() : wall.n);
     if (e !== me) boom(from.clone().addScaledVector(d, .5), d, .7);
     else if (!zoom) boom(o.clone().addScaledVector(d, 2.6).addScaledVector(side, .42).add(V(0, -.36, 0)), d.clone().multiplyScalar(1.6), .7);
   }
+  }
+  for (const [v, q] of hits) hurt(v, e, q.dmg, q.head >= .5, q.p, q.d);
   e.punch += w.kick * (e.bot ? .25 : e.prone ? .55 : e.duck ? .75 : 1); e.punchY += rnd(-1, 1) * w.kick * (e.shots > 5 ? .7 : .3) * (e.bot ? .25 : 1);
-  flashLight.position.copy(from); flashLight.intensity = w.scope ? 34 : 14; flashLight.color.setHex(w.scope ? 0xffd21f : 0xffc070); sound(e.weapon, e);
-  if (e === me) { vm.kick = 1; flash.visible = true; flash.rotation.z = w.scope ? 0 : rnd(6); flash.scale.set(...(w.scope ? [4.2, 1.7, 1.7] : [1, 1, 1])); flash.material.color.setHex(w.scope ? 0xffdc1e : 0xffd98a); flashT = w.scope ? .07 : .04; }
+  flashLight.position.copy(from); flashLight.intensity = w.scope ? 34 : N > 1 ? 22 : 14; flashLight.color.setHex(w.scope ? 0xffd21f : 0xffc070); sound(e.weapon, e);
+  if (e === me) { vm.kick = 1; flash.visible = true; flash.rotation.z = w.scope ? 0 : rnd(6); flash.scale.set(...(w.scope ? [4.2, 1.7, 1.7] : N > 1 ? [1.9, 1.9, 1.9] : [1, 1, 1])); flash.material.color.setHex(w.scope ? 0xffdc1e : 0xffd98a); flashT = w.scope ? .07 : .04; }
   for (const b of ents) if (b.bot && b.alive && b.team !== e.team && !b.ai.target && b.pos.distanceTo(e.pos) < 26 + cfg.diff * 8 && Math.random() < .25 + LEVELS[cfg.diff].brain * .25) { b.ai.last = e.pos.clone(); if (now - (b.ai.know?.t ?? -9) > 1.5) learn(b, e, 2.5); }
   return true;
 }
@@ -1965,10 +1970,10 @@ function hurt(v, by, dmg, hs, at, dir) {
 }
 
 // ---------- Bots ----------
-function sidearm(e) { // arma principal vacía con un enemigo cerca: pistola. Al pasar el peligro vuelve a la suya y recarga
-  const a = e.ai, foe = a.target?.alive, held = e.weapon === 'pistol';
-  const next = !held && foe && !e.ammo[e.main].mag && e.ammo.pistol.mag && a.target.pos.distanceTo(e.pos) < 30 ? 'pistol' : held && (!e.ammo.pistol.mag || (!foe && now - (a.seen || 0) > 1)) ? e.main : null;
-  if (next) { if (next === e.main) e.ammo.pistol.mag = WEAPONS.pistol.mag; e.weapon = next; e.reload = 0; e.shots = 0; e.next = now + .45; giveGun(e); sound('in', e); }
+function sidearm(e) { // arma principal vacía con un enemigo cerca: escopeta. Al pasar el peligro vuelve a la suya y recarga
+  const a = e.ai, foe = a.target?.alive, held = e.weapon === 'shotgun';
+  const next = !held && foe && !e.ammo[e.main].mag && e.ammo.shotgun.mag && a.target.pos.distanceTo(e.pos) < 18 ? 'shotgun' : held && (!e.ammo.shotgun.mag || (!foe && now - (a.seen || 0) > 1)) ? e.main : null;
+  if (next) { if (next === e.main) e.ammo.shotgun.mag = WEAPONS.shotgun.mag; e.weapon = next; e.reload = 0; e.shots = 0; e.next = now + .45; giveGun(e); sound('in', e); }
 }
 // --- Coberturas: casillas pegadas a algo que tapa (vehículos, puestos, sacos, muros)
 const intel = [null, null]; // lo último que vio cada equipo: se avisan entre compañeros
@@ -2089,17 +2094,17 @@ function bot(e, dt) {
   if (e.boss) { if (!foe) ty = a.last && (a.alert > now || now - (a.seen || -9) < 3) ? Math.atan2(e.pos.x - a.last.x, e.pos.z - a.last.z) : Math.PI + Math.sin(now * .5) * .9; } // vigila la carretera
   else {
     if (a.roof && phaseT < 40 && !e.chief) a.roof = null; // al final de la ronda bajan a buscarte; el jefe se queda arriba
-    const k = a.know, press = cur.tall && !a.roof && !w.scope && k && flatD(k.pos, e.pos) > 38 && now - a.hitT > 1.2; // en la favela, sin mira y de lejos no se quedan tirando: avanzan por casas y azoteas
+    const k = a.know, near = w.pellets && !a.roof && !e.reload && k && flatD(k.pos, e.pos) > 13 && now - a.hitT > .8, press = near || (cur.tall && !a.roof && !w.scope && k && flatD(k.pos, e.pos) > 38 && now - a.hitT > 1.2); // con escopeta hay que acercarse // en la favela, sin mira y de lejos no se quedan tirando: avanzan por casas y azoteas
     if (!press && k && (foe || now - (a.roof && !a.cov ? a.seen ?? -9 : k.t) < (a.cov ? a.nerve : 1.2))) {
       if (a.dest) { a.dest = a.hop = null; a.via = []; a.path = []; }
       if (a.cov && now > a.cov.chk) { a.cov.chk = now + .45; const q = shelter(a.cov.p, k.eye); if (!q || !(q.low || q.peek)) { a.cov = null; a.path = []; } else { a.cov.low = q.low; a.cov.peek = q.peek; } } // el rival se movió y ya no tapa
       if (!a.cov && now > a.covT) { a.covT = now + rnd(.6, 1.1); const need = !foe || now - a.hitT < 1 || e.reload || e.ammo[e.weapon].mag < 4 || e.hp < 50; if (Math.random() < L.brain * (need ? 1 : .3) && (a.cov = findCover(e, k.eye))) { a.cov.st = 'go'; a.cov.chk = now + .6; goTo(e, a.cov.p); } }
       if (a.cov) { go = useCover(e, w); if (!foe) ty = Math.atan2(e.pos.x - k.pos.x, e.pos.z - k.pos.z); }
-      else if (foe) { // sin nada cerca con qué cubrirse: de lado a lado, y con pistola acorta distancia
+      else if (foe) { // sin nada cerca con qué cubrirse: de lado a lado, y con escopeta acorta distancia
         const far = flatD(foe.pos, e.pos); if ((a.strafeT -= dt) <= 0) { a.strafeT = rnd(.4, 1.1); a.strafe = pick([-1, 1, 0]); a.low = far > 12 && Math.random() < .4; }
-        const s = w.scope ? 0 : a.strafe, f = e.weapon === 'pistol' && far > 16 ? .9 : 0; go = { m: [Math.cos(e.yaw) * s - Math.sin(e.yaw) * f, -Math.sin(e.yaw) * s - Math.cos(e.yaw) * f], duck: a.low && !f }; speed *= .6;
+        const s = w.scope ? 0 : a.strafe, f = w.pellets && far > 7 ? .9 : 0; go = { m: [Math.cos(e.yaw) * s - Math.sin(e.yaw) * f, -Math.sin(e.yaw) * s - Math.cos(e.yaw) * f], duck: a.low && !f }; speed *= .6;
       } else ty = Math.atan2(e.pos.x - k.pos.x, e.pos.z - k.pos.z);
-    } else { if (press) { if (a.cov) { a.cov = null; a.path = []; } } else if (k) a.roof ? (a.know = a.cov = a.hop = null, a.path = []) : hunt(e); go = advance(e); if (go.ty !== undefined) ty = go.ty; }
+    } else { if (press) { if (a.cov) { a.cov = null; a.path = []; } if (near && !a.dest) { a.dest = k.pos.clone(); a.hops = 0; a.hop = null; a.path = []; } } else if (k) a.roof ? (a.know = a.cov = a.hop = null, a.path = []) : hunt(e); go = advance(e); if (go.ty !== undefined) ty = go.ty; }
     if (nade.on && nade.by.team !== e.team && flatD(nade.p, e.pos) < 7.5) { const d = flatD(nade.p, e.pos) || 1; go = { m: [(e.pos.x - nade.p.x) / d, (e.pos.z - nade.p.z) / d], duck: false }; speed = w.speed; } // ¡granada! se aparta
     if (go?.m) { [wx, wz] = go.m; } if (go) duck = go.duck;
     a.stuck = a.path.length && Math.hypot(e.vel.x, e.vel.z) < .6 ? a.stuck + dt : 0; if (a.stuck > .8 || (a.path.length && now - a.pathT > 25)) { a.path = []; a.stuck = 0; a.cov = a.hop = null; }
@@ -2111,7 +2116,7 @@ function bot(e, dt) {
     const k = Math.exp(-dt * 1.6); a.ex = a.ex * k + rnd(-1, 1) * L.err * dt * 9; a.ey = a.ey * k + rnd(-1, 1) * L.err * dt * 5;
     const calm = e.boss ? Math.min(1, 22 / dist) : 1; // el jefe usa la mira: a lo lejos falla por metros, no por grados
     ty = Math.atan2(-d.x, -d.z) + a.ex * calm; tp = Math.asin(d.y / dist) + a.ey * calm - e.punch * .6;
-    if (now > a.react && Math.abs(angle(ty - e.yaw)) < .09 && now > a.burst) { if (tryFire(e) && (w.auto ? e.shots % (w.burst || (dist > 16 ? 4 : 9)) === 0 : true)) a.burst = now + (w.auto ? rnd(.25, .5) : w.scope ? rnd(.1, .5) : rnd(.1, .25)); }
+    if (now > a.react && (!w.pellets || dist < 26) && Math.abs(angle(ty - e.yaw)) < .09 && now > a.burst) { if (tryFire(e) && (w.auto ? e.shots % (w.burst || (dist > 16 ? 4 : 9)) === 0 : true)) a.burst = now + (w.auto ? rnd(.25, .5) : w.scope ? rnd(.1, .5) : rnd(.1, .25)); }
   }
   const m = L.turn * dt; e.yaw += clamp(angle(ty - e.yaw), -m, m); e.pitch += clamp(tp - e.pitch, -m, m);
   if (e.boss) return; // no sale del camión
@@ -2129,7 +2134,7 @@ function step(dt) {
   if (sayT > 0 && (sayT -= dt) <= 0) say('');
   for (const e of ents) {
     if (!e.alive) { e.deadT += dt; continue; }
-    if (e.reload) { const was = e.reload; e.reload = Math.max(0, e.reload - dt); const w = WEAPONS[e.weapon]; if (was > w.reload * .3 && e.reload <= w.reload * .3) sound('in', e); if (!e.reload) { const a = e.ammo[e.weapon], n = Math.min(magOf(e) - a.mag, a.res); a.mag += n; if (!e.bot) a.res -= n; } }
+    if (e.reload) { const was = e.reload; e.reload = Math.max(0, e.reload - dt); const w = WEAPONS[e.weapon]; if (was > w.reload * .3 && e.reload <= w.reload * .3) sound('in', e); if (!e.reload) { const a = e.ammo[e.weapon], n = Math.min(w.shell ? 1 : magOf(e), magOf(e) - a.mag, a.res); a.mag += n; if (!e.bot) a.res -= n; if (w.shell && a.mag < magOf(e) && a.res) e.reload = w.reload; } }
     const k = Math.exp(-dt * 7); e.punch *= k; e.punchY *= k;
     if (phase === 'ready') { if (!e.boss) physics(e, 0, 0, 0, false, e.bot ? 0 : input.crouch, dt); continue; }
     if (e.bot || e.boss) { bot(e, dt); continue; }
@@ -2142,11 +2147,11 @@ function step(dt) {
   lastStand(dt); stepNade(dt); stepGibs(dt);
 }
 let unscope = 0, held = 0, relax = 0; // held: la mira la abrió el botón de disparo
-// Apuntado automático: AK y pistola usan la mira mientras disparas; el Barrett apunta al mantener y dispara al soltar
+// Apuntado automático: AK y escopeta usan la mira mientras disparas; el Barrett apunta al mantener y dispara al soltar
 function autoAim(e, w, dt) {
   if (!zoom) held = 0;
   if (!w.scope) {
-    if (input.fire && !e.reload) { if (!zoom) { zoom = 1; held = 1; } relax = .22; } else if (held && !input.fire && (relax -= dt) <= 0) zoom = held = 0; // aguanta un instante para no parpadear entre tiros
+    if (input.fire && (!e.reload || (w.shell && e.ammo[e.weapon].mag))) { if (!zoom) { zoom = 1; held = 1; } relax = .22; } else if (held && !input.fire && (relax -= dt) <= 0) zoom = held = 0; // aguanta un instante para no parpadear entre tiros
     return false;
   }
   if (input.fire) { if (input.trigger) { input.trigger = false; if (!e.ammo[e.weapon].mag) tryFire(e); else if (!e.reload) { zoom ||= 1; held = 1; unscope = 0; sound('dry'); } } return true; }
@@ -2196,9 +2201,11 @@ function view(dt) {
   const sp = Math.hypot(me.vel.x, me.vel.z) * (me.ground ? 1 : .15), t = now * 9, bob = Math.min(1, sp / 5) * (1 - vm.ads * .85), a = vm.ads;
   const x = w.hold[0] * (1 - a), y = w.hold[1] * (1 - a) - w.sight * a;
   let rl = 0, mg = 0; if (me.reload) { const q = 1 - me.reload / w.reload; rl = Math.sin(Math.min(1, q * 4) * 1.57) * Math.min(1, (1 - q) * 6); mg = q > .12 && q < .7 ? Math.sin((q - .12) / .58 * Math.PI) : 0; }
+  if (w.shell) { vm.load = (vm.load || 0) + ((me.reload ? 1 : 0) - (vm.load || 0)) * Math.min(1, dt * 9); rl = vm.load * .8; mg = me.reload ? Math.max(0, 1 - (1 - me.reload / w.reload) * 1.6) : 0; } // se queda ladeada mientras entran los cartuchos
   vm.root.position.set(x + Math.cos(t / 2) * .012 * bob + vm.sway.x, y - Math.abs(Math.sin(t / 2)) * .014 * bob - vm.swap * .28 - rl * .05 + vm.sway.y, w.hold[2] + vm.kick * (w.scope ? .1 : .045) - a * .1);
   vm.root.rotation.set(vm.kick * (w.scope ? .12 : .035) + rl * .45 - vm.swap * .7, .04 * (1 - a), rl * -.5);
-  g.userData.mag.position.set(0, -mg * .3, mg * .06);
+  g.userData.mag.position.set(0, -mg * (w.shell ? .14 : .3), mg * .06); if (w.shell) g.userData.mag.visible = mg > 0;
+  if (g.userData.pump) { const q = w.rate - (me.next - now); g.userData.pump.position.z = q > .2 && q < .62 && !vm.swap ? Math.sin((q - .2) / .42 * Math.PI) * .1 : 0; } // bombeo
   if (g.userData.bolt) { const q = clamp(1 - (me.next - now) / w.rate, 0, 1); g.userData.bolt.position.z = .06 + (q < .16 && !vm.swap ? Math.sin(q / .16 * Math.PI) * .08 : 0); }
   if (flashT > 0) { flashT -= dt; g.add(flash); flash.position.copy(g.userData.muzzle); } else flash.visible = false;
 }
@@ -2209,7 +2216,7 @@ let hudT = 0, crossG = -1;
 function hud() {
   if (!me) return; const w = WEAPONS[me.weapon], a = me.ammo[me.weapon];
   put('hp', String(me.hp)); $('bar').firstChild.style.width = me.hp + '%';
-  put('mag', me.reload ? '…' : String(a.mag)); put('res', me.reload ? '' : `/${a.res}`); put('wname', me.reload ? 'Recarga' : w.tag || w.name); put('nA', String(score[0])); put('nB', String(score[1]));
+  put('mag', me.reload && !w.shell ? '…' : String(a.mag)); put('res', me.reload && !w.shell ? '' : `/${a.res}`); put('wname', me.reload ? 'Recarga' : w.tag || w.name); put('nA', String(score[0])); put('nB', String(score[1]));
   const t = Math.max(0, Math.ceil(phase === 'live' ? phaseT : phase === 'ready' ? ROUND : 0)); put('time', `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`);
   put('alive', [0, 1].map(k => ents.filter(e => e.team === k && e.alive).length).join(' vs '));
   [...$('slots').children].forEach((s, i) => s.classList.toggle('on', ORDER[i] === me.weapon));
@@ -2258,7 +2265,7 @@ const cycle = d => me && setWeapon(ORDER[(ORDER.indexOf(me.weapon) + d + 3) % 3]
 addEventListener('keydown', e => {
   if (!playing) return; if (e.code !== 'Escape' && !e.metaKey) e.preventDefault(); if (e.repeat) return;
   keys[e.code] = true; readKeys(); if (LOW.includes(e.code)) crouch(true, e.timeStamp);
-  if (e.code === 'KeyR') reload(me); if (e.code === 'KeyQ') setWeapon(vm.prev || 'pistol'); if (e.code === 'Tab') board(true);
+  if (e.code === 'KeyR') reload(me); if (e.code === 'KeyQ') setWeapon(vm.prev || 'shotgun'); if (e.code === 'Tab') board(true);
   const n = +e.code.replace('Digit', ''); if (n >= 1 && n <= 3) setWeapon(ORDER[n - 1]);
   if (e.code === 'Escape' && !locked) pause();
 });
