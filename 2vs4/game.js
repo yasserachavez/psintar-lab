@@ -46,7 +46,7 @@ const scene = new THREE.Scene(), vmScene = new THREE.Scene(); // el mundo y el a
 let dirty = 0, stale = true; // fotogramas por dibujar aunque el juego esté en pausa; miniaturas por rehacer
 const refresh = () => { dirty = 2; stale = true; };
 scene.fog = new THREE.Fog(0xa9cdea, 45, 330);
-let daySky; const night = { on: false, row: 0 };
+let daySky; const night = { on: false, next: false };
 const camera = new THREE.PerspectiveCamera(75, 1, .05, 600);
 camera.rotation.order = 'YXZ';
 const SUN = V(-.62, .42, .5).normalize();
@@ -801,10 +801,7 @@ function setNight(on) {
   scene.fog.color.setHex(on ? 0x18264c : 0xa9cdea); scene.fog.near = on ? 60 : 45; scene.fog.far = on ? 230 : 250; vmSky.intensity = (on ? .8 : 2.2) * (HD ? .5 : 1); vmSun.intensity = on ? 1.1 : 3; vmSun.color.setHex(on ? 0xbfd0ff : 0xffe4c8);
   for (const k in MAPS) if (MAPS[k].night) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on && cur.lamps.length > 0; s.l.intensity = 0; s.lamp = null; s.k = 0; } dirty = 2;
 }
-function rollNight() { // al azar, pero nunca más de dos rondas seguidas iguales
-  let on = Math.random() < .5; if (on === night.was && night.row >= 2) on = !on;
-  night.row = on === night.was ? night.row + 1 : 1; night.was = on; setNight(on);
-}
+const turnNight = () => { night.next = !night.next; setNight(!night.next); }; // día, noche, día, noche… next: si toca noche en la próxima ronda
 function moveNight(dt) {
   if (!night.on || !cur.lamps.length) return; const c = camera.position, near = [...cur.lamps].sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)).slice(0, NEAR);
   for (const s of night.slots) { // cambian de lámpara apagándose y encendiéndose poco a poco
@@ -1333,7 +1330,7 @@ function newMatch() {
     for (let i = 1; i < SIZES[0]; i++) ents.push(newEnt(0, NAMES[0][i - 1], true));
     for (let i = 0; i < SIZES[1]; i++) { const last = i === SIZES[1] - 1, boss = last && !!cur.boss, chief = last && !!cur.chief; ents.push(newEnt(1, boss || chief ? 'Jefe' : NAMES[1][i], true, boss, chief)); }
   }
-  score = [0, 0]; swapped = false; warm(); newRound();
+  score = [0, 0]; swapped = false; night.next = false; warm(); newRound(); // toda partida empieza de día
 }
 // Prepara de una vez los sombreados de día y de noche: así la primera ronda nocturna no da un tirón
 const warmed = new Set();
@@ -1387,7 +1384,7 @@ function newRound() {
     if (e.chief) { e.hp = 200; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // jefe de Gaza: doble vida y una granada
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
-  nade.on = nade.m.visible = false; newSquad(); rollNight();
+  nade.on = nade.m.visible = false; newSquad(); turnNight();
   zoom = 0; vm.swap = 1; input.trigger = false;
   phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, night.on ? 'De noche. Prepárate' : 'De día. Prepárate'); board(false);
 }
