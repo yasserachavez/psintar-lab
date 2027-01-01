@@ -815,18 +815,63 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
   plank(-CUT, CUT, FH, .5 - .74, .5 + .74); for (const s of [-1, 1]) plank(-CUT, CUT, FH * 2, s * HIGH - .74, s * HIGH + .74);
 
   // --- En la calle y los callejones: coberturas
-  const kombi = (x, z, turn) => { // combi vieja atravesada
-    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = turn ? Math.PI : 0; props.add(g); const W = 0xece6d6, B = 0x2f8f8a, K = 0x17181c, G = 0x24303a;
-    box(B, 4.3, .78, 1.72, 0, .74, 0, g); box(W, 4.1, .74, 1.62, 0, 1.5, 0, g); box(W, 3.8, .12, 1.46, -.06, 1.92, 0, g); box(W, 4.34, .07, 1.76, 0, 1.13, 0, g);
-    for (const s of [-1, 1]) { for (const [a, w] of [[-1.5, .8], [-.55, .9], [.45, .9], [1.4, .78]]) box(G, w, .48, .03, a, 1.53, s * .815, g); for (const a of [-1.35, 1.35]) { const q = cyl(K, .34, .34, .22, a, .34, s * .78, g, 18); q.rotation.x = Math.PI / 2; const h = cyl(0xd5d2c8, .17, .17, .23, a, .34, s * .785, g, 12); h.rotation.x = Math.PI / 2; } box(0xfdf3d2, .04, .2, .2, 2.16, .8, s * .58, g); box(0xb3262a, .04, .2, .1, -2.16, .8, s * .68, g); box(G, .03, .5, .66, 2.06, 1.52, s * .37, g); for (const a of [-1, 0, 1]) box(K, .012, .74, .012, a, .76, s * .865, g); }
-    box(0xcfcdc4, .12, .12, 1.8, 2.2, .44, 0, g); box(0xcfcdc4, .12, .12, 1.8, -2.2, .44, 0, g); box(G, .03, .42, 1.1, -2.06, 1.55, 0, g); solid(x, 0, z, 4.4, 1.98, 1.74, 'metal');
+  // Blindado 6x6 de la policía, atravesado en la salida de cada base. El casco lleva su pintura en una textura: costados, frente y lámina lisa
+  const livery = tex(1024, (g, s) => {
+    const K = '#1d1f23', G = '#7f858b', W = '#d9dad6', poly = (c, l) => { g.fillStyle = c; g.beginPath(); l.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); g.fill(); }, F = 'px "Arial Black", Impact, Arial, sans-serif';
+    const shield = (x, y, k) => { g.save(); g.translate(x, y); g.scale(k, k); const P = new Path2D('M-30-36H30V6C30 26 14 36 0 44C-14 36-30 26-30 6Z'); g.fillStyle = '#16171a'; g.fill(P); g.save(); g.clip(P); g.fillStyle = '#b3222a'; g.fillRect(-10, -50, 20, 110); g.restore(); g.lineWidth = 5; g.strokeStyle = '#e4e4e0'; g.stroke(P); g.fillStyle = '#e4e4e0'; for (const a of [-.75, .75]) { g.save(); g.rotate(a); g.fillRect(-2.5, -24, 5, 46); g.restore(); } g.restore(); };
+    g.fillStyle = K; g.fillRect(0, 0, s, s);
+    for (const B of [0, 1]) { // costados de 1024x300; el segundo es el izquierdo, con el frente al otro lado
+      g.save(); g.beginPath(); g.rect(0, B * 300, s, 300); g.clip(); g.translate(0, B * 300); g.save(); if (B) { g.translate(s, 0); g.scale(-1, 1); }
+      poly(G, [[0, 60], [120, 40], [190, 130], [330, 120], [300, 210], [120, 190], [0, 200]]); poly(W, [[150, 0], [470, 0], [560, 90], [700, 110], [820, 190], [640, 175], [480, 150], [330, 130], [250, 60]]); poly(G, [[470, 0], [700, 0], [820, 120], [700, 110], [560, 90]]); poly(K, [[560, 0], [640, 0], [690, 60], [610, 55]]);
+      for (const [x, y, w, h] of [[500, 90, 74, 150], [205, 80, 60, 64]]) { g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 3; g.strokeRect(x, y, w, h); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 2; g.strokeRect(x + 3, y + 3, w, h); } // puerta y trampilla
+      g.fillStyle = 'rgba(0,0,0,.5)'; for (let x = 20; x < s; x += 34) { g.beginPath(); g.arc(x, 288, 3, 0, 7); g.fill(); } g.restore();
+      g.fillStyle = '#eceae4'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = '900 74' + F; g.fillText('BOPE', B ? 760 : 264, 232, 210); g.font = '700 24' + F; g.fillText('2404', B ? 950 : 74, 222); shield(B ? 405 : 619, 205, 1.1); g.restore();
+    }
+    g.fillStyle = '#eceae4'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 120' + F; g.fillText('BOPE', 300, 690, 285); shield(300, 812, 1.15); // frente: 600x260 en y = 620
+    blots(g, s, 30, ['120,108,90', '20,20,22', '150,140,122'], 20, 90, .13); g.fillStyle = 'rgba(122,106,82,.16)'; for (const y of [270, 570]) g.fillRect(0, y, s, 30); speckle(g, s, 2600, ['#0e0f11', '#a8a69e'], 2.4);
+  });
+  const hulls = [], rides = new THREE.Group(), armored = (x, z, turn) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = turn ? Math.PI : 0; rides.add(g); g.updateMatrix(); const K = 0x1b1d21, D = 0x0f1012, GR = 0x6f757b, ST = 0x3c4046, GL = 0x26323c;
+    // Perfil (largo, alto) extruido a lo ancho; arriba de `bend` los costados se meten
+    const hull = (pts, w, bend = 9, k = 0) => {
+      const S = new THREE.Shape(); pts.forEach(([a, b], i) => S[i ? 'lineTo' : 'moveTo'](a, b)); const q = new THREE.ExtrudeGeometry(S, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2).toNonIndexed(), P = q.attributes.position, uv = q.attributes.uv;
+      for (let i = 0; i < P.count; i++) P.setZ(i, P.getZ(i) * (1 - Math.max(0, P.getY(i) - bend) * k)); q.computeVertexNormals(); const N = q.attributes.normal;
+      for (let i = 0; i < P.count; i++) { const X = P.getX(i), Y = P.getY(i), Z = P.getZ(i), u = (X + 3.1) / 6.2, v = (Y - 1.05) / 1.0; // v: 0 abajo del costado, 1 arriba
+        if (Math.abs(N.getZ(i)) > .6 && w === 2.5) Z > 0 ? uv.setXY(i, u, 1 - (1 - v) * 300 / 1024) : uv.setXY(i, 1 - u, 1 - (300 + (1 - v) * 300) / 1024); // costados
+        else if (N.getX(i) > .45 && N.getY(i) < 0 && w > 2) uv.setXY(i, (.5 - Z / 2.5) * 600 / 1024, 1 - (620 + (1.55 - Y) / .95 * 260) / 1024); else uv.setXY(i, .7 + (X + 3) * .045, .05 + (Z + 1.5) * .1); }
+      hulls.push({ g: q.applyMatrix4(g.matrix) });
+    };
+    hull([[-3.05, 1.1], [2.3, 1.1], [3.1, 1.5], [3.1, 1.58], [1.75, 1.93], [1.2, 2.03], [-2.85, 2.03]], 2.5, 1.35, .24); hull([[2.18, .6], [2.36, .6], [3.1, 1.5], [2.18, 1.3]], 2.46); hull([[-2.8, .55], [2.3, .55], [2.3, 1.15], [-2.95, 1.15]], 1.5);
+    // Seis ruedas con tacos
+    for (const s of [-1, 1]) for (const a of [-2.12, -.82, 1.5]) {
+      const y = .58, o = (c, r, l, d, n = 22) => { const q = cyl(c, r, r, l, a, y, s * d, g, n); q.rotation.x = Math.PI / 2; }; o(0x151517, .56, .34, 1.03); o(0x202226, .36, .36, 1.035); o(D, .27, .37, 1.04); o(0x44494f, .12, .44, 1.04, 10);
+      const lug = isTouch ? 10 : 20; for (let k = 0; k < lug; k++) { const t = k / lug * 6.2832; for (const e of [-1, 1]) { const q = box(0x1b1b1d, .11, .05, .16, a + Math.sin(t + e * .07) * .565, y + Math.cos(t + e * .07) * .565, s * 1.03 + e * .085, g); q.rotation.z = -t; } }
+      for (let k = 0; k < 8; k++) { const t = k / 8 * 6.2832; box(0x5b6066, .035, .035, .03, a + Math.sin(t) * .19, y + Math.cos(t) * .19, s * 1.235, g); } box(D, .5, .1, .5, a, .62, s * .7, g);
+    }
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 6; k++) box(GR, .74, .022, .05, 1.28, 1.42 + k * .045, s * (1.235 - k * .01), g); box(D, .78, .3, .02, 1.28, 1.53, s * 1.205, g); // rejilla del motor
+      for (const a of [-2.5, -2.05, -1.6, -1.15]) { const q = cyl(ST, .075, .075, .06, a, 1.8, s * 1.13, g, 10); q.rotation.x = Math.PI / 2 - s * .24; box(D, .16, .025, .03, a + .04, 1.72, s * 1.165, g).rotation.z = -.5; } // troneras
+      for (const [a, b] of [[.33, 1.75], [.33, 1.3]]) box(ST, .09, .05, .06, a, b, s * 1.22, g); box(D, .05, .2, .05, .02, 1.52, s * 1.225, g); // bisagras y manija de la puerta
+      cyl(0x6f757b, .1, .1, .02, 2.72, 1.53, s * .97, g); for (const e of [-.15, .13]) { const q = cyl(0xfdf3d2, .085, .085, .05, 2.985, 1.335, s * (.9 + e), g, 14); q.rotation.z = .88; const r = cyl(D, .115, .115, .04, 2.965, 1.345, s * (.9 + e), g, 14); r.rotation.z = .88; } // faros hundidos
+      box(D, .34, .05, .06, 2.15, 1.9, s * .82, g); box(ST, .05, .26, .04, 1.95, 2.02, s * 1.08, g); box(D, .05, .2, .2, 1.95, 2.22, s * 1.12, g); box(0xb01e1a, .04, .09, .16, -3.02, 1.28, s * 1.05, g); cyl(D, .05, .05, .16, 2.75, .92, s * .6, g, 8).rotation.z = Math.PI / 2; // espejos, calaveras y ganchos
+    }
+    { const q = cyl(D, .15, .15, 1.15, -.1, 1.99, 1.13, g, 16); q.rotation.z = Math.PI / 2; for (const a of [-.55, .35]) { const r = cyl(ST, .165, .165, .05, a, 1.99, 1.13, g, 16); r.rotation.z = Math.PI / 2; } const t = cyl(D, .06, .06, .4, -.82, 2.02, 1.13, g, 10); t.rotation.z = 1.2; } // escape
+    { const q = box(K, 1.32, .045, 2.1, 2.42, 1.795, 0, g); q.rotation.z = -.253; for (const a of [-.7, 0, .7]) box(ST, 1.2, .03, .05, 2.42, 1.825, a, g).rotation.z = -.253; } // tapa del cofre
+    // Cabina blindada con vidrios
+    box(K, 1.1, .1, 1.3, .95, 2.07, -.35, g); box(K, .98, .5, 1.14, .95, 2.33, -.35, g); box(0xc9cbc8, 1.06, .07, 1.22, .95, 2.61, -.35, g); for (const e of [-.3, .3]) box(GL, .03, .3, .46, 1.445, 2.36, -.35 + e, g); for (const s of [-1, 1]) for (const e of [-.24, .24]) box(GL, .38, .3, .03, .95 + e, 2.36, -.35 + s * .575, g); box(GL, .03, .26, .5, .455, 2.37, -.35, g);
+    // Escotilla del tirador: escudo y ametralladora
+    cyl(D, .46, .5, .12, -.45, 2.08, .1, g, 18); cyl(ST, .4, .4, .04, -.45, 2.15, .1, g, 18); for (const e of [-.24, .24]) { const q = box(K, .05, .44, .36, .02, 2.36, .1 + e, g); q.rotation.y = e * 1.1; }
+    { const m = new THREE.Group(); m.position.set(-.1, 2.5, .1); m.rotation.z = .14; g.add(m); box(D, .55, .11, .09, 0, 0, 0, m); const a = cyl(D, .022, .022, .75, .6, .01, 0, m, 8), b = cyl(ST, .038, .038, .34, .42, .01, 0, m, 8), c = cyl(D, .035, .035, .1, .98, .01, 0, m, 8); a.rotation.z = b.rotation.z = c.rotation.z = Math.PI / 2; box(0x4d5238, .18, .16, .13, .02, -.06, .13, m); box(D, .05, .12, .05, -.28, -.08, 0, m); cyl(ST, .03, .03, .34, -.02, -.2, 0, m, 8); }
+    for (const [a, b] of [[-1.6, -.5], [-1.6, .5]]) { box(K, .74, .06, .7, a, 2.06, b, g); box(ST, .1, .05, .16, a + .2, 2.11, b, g); } for (const a of [-2.35, -2.35]) { cyl(D, .2, .2, .07, a, 2.06, 0, g, 14); } cyl(D, .008, .012, 1.5, -2.6, 2.75, -.7, g, 5); // escotillas y antena
+    for (let k = 0; k < 4; k++) { const q = cyl(D, .05, .05, .22, .35, 2.14, .62 + k * .12, g, 8); q.rotation.z = -.9; } // lanzahumos
+    const d = turn ? -1 : 1; solid(x, 0, z, 6.1, 2.03, 2.5, 'metal'); solid(x + .95 * d, 2.03, z - .35 * d, 1.06, .62, 1.22, 'metal');
   };
   const skip = (x, z) => { const Y = 0xd99a1e; for (const q of [-1, 1]) { const a = box(Y, 1.7, 1.15, .07, x, .66, z + q * 1.45); a.rotation.x = q * .1; box(Y, .07, 1.15, 2.9, x + q * .84, .66, z); box(0xa87512, .12, .1, 3.05, x + q * .86, 1.22, z); for (const k of [-.9, 0, .9]) box(0xa87512, .07, 1, .1, x + q * .9, .66, z + k); } box(0x6d665c, 1.55, .5, 2.7, x, .7, z); for (let i = 0; i < 16; i++) { const q = box(pick([0x9a9388, 0xb5603a, 0x7d766b]), rnd(.15, .45), rnd(.1, .25), rnd(.15, .4), x + rnd(-.6, .6), rnd(.95, 1.15), z + rnd(-1.15, 1.15)); q.rotation.set(rnd(-.4, .4), rnd(3), rnd(-.4, .4)); } solid(x, 0, z, 1.8, 1.25, 3.05, 'metal'); };
   const bricks = (x, z, w, d, h) => { solids.push({ x0: x - w / 2, x1: x + w / 2, y0: 0, y1: h, z0: z - d / 2, z1: z + d / 2, kind: 'stone' }); raw.push({ g: lean(x - w / 2, .12, z - d / 2, x + w / 2, h, z + d / 2, 1.3), c: white }); box(0x8a6a48, w + .08, .12, d + .08, x, .06, z); };
   const pipes = (x, z) => { for (const [a, y] of [[-.56, .55], [.56, .55], [0, 1.5]]) { const g = new THREE.LatheGeometry([[.42, -1.1], [.55, -1.1], [.55, 1.1], [.42, 1.1], [.42, -1.1]].map(q => new THREE.Vector2(...q)), 20); mesh(g, C(0xa39d92), x + a, y, z, props).rotation.x = Math.PI / 2; } solid(x, 0, z, 2.2, 1.1, 2.2, 'stone'); solid(x, 1.1, z, 1.1, .92, 2.2, 'stone'); };
   const drums = (x, z) => { for (const [a, b, c] of [[-.32, 0, 0x2b62b8], [.32, .1, 0x1f7a44], [0, -.52, 0xb33a2a]]) { cyl(c, .29, .29, .9, x + a, .45, z + b, props, 14); for (const y of [.3, .6, .88]) cyl(c, .305, .305, .03, x + a, y, z + b, props, 14); } solid(x, 0, z - .2, 1.25, .92, 1.15, 'metal'); };
   for (const s of [-1, 1]) {
-    kombi(s * 1.3, s * 45.5, s < 0); skip(-s * 2.5, s * 29.5); bricks(s * 2.6, s * 24, 1.6, 1.1, 1.3); bricks(-s * 2.9, s * 11, 1.3, 1.5, 1.45); pipes(s * 2.4, s * 8.5); bricks(s * .2, s * 36.5, 2, 1, 1.25); drums(-s * .3, s * 16.5); drums(s * 3.2, s * 33.5);
+    armored(s * .6, s * 45.5, s < 0); skip(-s * 2.5, s * 29.5); bricks(s * 2.6, s * 24, 1.6, 1.1, 1.3); bricks(-s * 2.9, s * 11, 1.3, 1.5, 1.45); pipes(s * 2.4, s * 8.5); bricks(s * .2, s * 36.5, 2, 1, 1.25); drums(-s * .3, s * 16.5); drums(s * 3.2, s * 33.5);
     for (const q of [-1, 1]) { bricks(q * 13.2, s * (q * s > 0 ? 9.5 : 27.5), 1.5, 1, 1.35); bricks(q * 14.9, s * (q * s > 0 ? 36.5 : 18.5), 1.5, 1, 1.35); drums(q * 14.7, s * (q * s > 0 ? 22 : 3.5)); drums(q * 9.2, s * 45.4); bricks(q * 7, s * (q * s > 0 ? 27 : 9), 1.4, 1, 1.3); }
   }
   drums(3.3, .2); drums(-3.3, -.2);
@@ -862,6 +907,7 @@ MAPS.gaza = addMap({ name: 'Gaza', chief: true, // un jefe que camina con su esc
     zones(mesh(merge(veg), props3, 0, 0, 0), 22); zones(canopy(crowns, 1.15), 22); }
 
   // --- Todo a pocas mallas, repartidas en zonas
+  mesh(merge(hulls), surf({ map: livery }, { d: [.9, .1, .3, .12], grime: .2, rough: .62 }), 0, 0, 0); bake(rides, [], twin(gunMat)).castShadow = true; root.add(rides); zones(rides.children[0], 60);
   const bMat = surf({ map: brick, vertexColors: true }, { d: [.8, .16, .3, .2], grime: .5, bump: 2.2, rough: .95 }), pMat = surf({ map: plaster, vertexColors: true }, { d: [.7, .14, .26, .16], grime: .55, bump: 1.4, rough: .9 }); bMat.shadowSide = pMat.shadowSide = THREE.DoubleSide;
   zones(mesh(merge(raw), bMat, 0, 0, 0), 22); zones(mesh(merge(paint), pMat, 0, 0, 0), 22); zones(mesh(merge(slabs), M.wall, 0, 0, 0), 22);
   { const m = bake(props, [], props3); m.castShadow = true; root.add(props); zones(m, 22); zones(mesh(merge(steel), props3, 0, 0, 0), 22); }
