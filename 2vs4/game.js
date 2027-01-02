@@ -27,7 +27,7 @@ const LEVELS = [ // brain: cuánto usan la cabeza (cubrirse, rodear, oír); drop
 ];
 const TEAMS = ['Aliados', 'Enemigos'], WIN = 8, ROUND = 120;
 const SIZES = [2, 4]; // siempre J1 y una CPU contra cuatro CPU
-let HX = 24, HZ = 28; // media anchura y medio largo del mapa en uso
+let HX = 34, HZ = 40; // media anchura y medio largo del mapa en uso
 const STAND = 1.78, DUCK = 1.24, PRONE = .5, R = .36;
 const isTouch = matchMedia('(pointer:coarse)').matches;
 
@@ -305,10 +305,10 @@ function setSky(t) { // un color liso, o una panorámica que se pasa a cubo una 
 
 // Pila de sacos de arena: choca como una caja lisa y se dibuja con sacos sueltos (todos en un solo dibujado)
 const bags = [];
-function sandbags(x, z, w, d, h) {
-  solid(x, 0, z, w, h, d, 'sand');
+function sandbags(x, z, w, d, h, y = 0) { // y: piso en el que se apoyan
+  solid(x, y, z, w, h, d, 'sand');
   if (!world.has(M.cover)) world.set(M.cover, []);
-  world.get(M.cover).push({ g: tiled(w - .16, h - .1, d - .16, .8).translate(x, (h - .1) / 2, z) }); // relleno: tapa los huecos
+  world.get(M.cover).push({ g: tiled(w - .16, h - .1, d - .16, .8).translate(x, y + (h - .1) / 2, z) }); // relleno: tapa los huecos
   const rows = Math.max(1, Math.round(h / .27)), H = h / rows, thin = Math.min(w, d) <= .8;
   for (let k = 0; k < rows; k++) {
     const alongX = thin ? w >= d : k % 2 === 0, L = alongX ? w : d, D = alongX ? d : w; // las hiladas se cruzan
@@ -317,7 +317,7 @@ function sandbags(x, z, w, d, h) {
       if (k < rows - 1 && i > 0 && i < n - 1 && j > 0 && j < m - 1) continue; // los de dentro no se ven
       const cut = half && (i === 0 || i === n), len = L / n * (cut ? .5 : 1), a = half ? (i === 0 ? len / 2 : i === n ? L - len / 2 : i * L / n) : (i + .5) * L / n;
       const u = a - L / 2, v = (j + .5) * D / m - D / 2;
-      bags.push([x + (alongX ? u : v), (k + .5) * H, z + (alongX ? v : u), len, H, D / m, (alongX ? 0 : Math.PI / 2) + rnd(-.035, .035)]);
+      bags.push([x + (alongX ? u : v), y + (k + .5) * H, z + (alongX ? v : u), len, H, D / m, (alongX ? 0 : Math.PI / 2) + rnd(-.035, .035)]);
     }
   }
 }
@@ -327,19 +327,45 @@ for (const s of [-1, 1]) {
   block(0, 0, s * (HZ + .5), HX * 2, 4.2, 1, M.wall, 4);
 }
 // Cuatro bloques iguales, centrados y simétricos: entre ellos queda una cruz recta
-const BX = 10.75, BZ = 11.25, BW = 12.5, BD = 13.5; // centro y medidas de cada bloque
+const BX = 15, BZ = 16.5, BW = 18, BD = 19, TOP = 4.6; // centro y medidas de cada bloque
 // A cada uno le falta la esquina interior: un hueco abierto hacia el cruce
-const TER = 3.6, IX = BX - BW / 2, IZ = BZ - BD / 2;
+const TER = 5, IX = BX - BW / 2, IZ = BZ - BD / 2;
 for (const x of [-1, 1]) for (const z of [-1, 1]) {
-  block(x * (BX + TER / 2), 0, z * BZ, BW - TER, 4.6, BD, M.wall, 4);
-  block(x * (IX + TER / 2), 0, z * (BZ + TER / 2), TER, 4.6, BD - TER, M.wall, 4);
+  block(x * (BX + TER / 2), 0, z * BZ, BW - TER, TOP, BD, M.wall, 4);
+  block(x * (IX + TER / 2), 0, z * (BZ + TER / 2), TER, TOP, BD - TER, M.wall, 4);
+}
+// Perfil [avance, altura] con ancho w, puesto en (x, z) y avanzando hacia (dx, dz)
+function profile(pts, w, x, z, dx, dz) {
+  const q = new THREE.Shape(); pts.forEach(([t, y], i) => q[i ? 'lineTo' : 'moveTo'](t, y)); const g = new THREE.ExtrudeGeometry(q, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 4, uv.getY(i) / 4);
+  world.get(M.wall).push({ g: crease(g.applyMatrix4(new THREE.Matrix4().makeBasis(V(dx, 0, dz), V(0, 1, 0), V(-dz, 0, dx)).setPosition(x, 0, z))) });
+}
+const strip = (x, z, dx, dz, t0, t1, w, y0, y1) => solid(x + dx * (t0 + t1) / 2, y0, z + dz * (t0 + t1) / 2, dx ? t1 - t0 : w, y1 - y0, dz ? t1 - t0 : w, 'stone');
+// Escalera de cemento pegada a un bloque: doce escalones de medio metro y un descanso a la altura del techo
+function stairs(x, z, dx, dz) {
+  const n = 12, L = 7, h = TOP / n, pts = [[0, 0]];
+  for (let i = 0; i < n; i++) { pts.push([i * .5, h * (i + 1)], [i === n - 1 ? L : (i + 1) * .5, h * (i + 1)]); strip(x, z, dx, dz, i * .5, i === n - 1 ? L : (i + 1) * .5, 2, 0, h * (i + 1)); }
+  profile([...pts, [L, 0]], 2, x, z, dx, dz);
+}
+// Puente en arco de techo a techo, sin barandales: el paso sube en el centro y por debajo se camina de pie
+const RISE = 1.4, arch = u => TOP + RISE * (1 - u * u), under = u => 2.3 + 3.1 * Math.sqrt(Math.max(0, 1 - u * u)); // u: de -1 a 1
+function bridge(x, z, dx, dz, half) {
+  const n = 28, at = i => i / n * 2 - 1, P = Array.from({ length: n + 1 }, (_, i) => i);
+  profile([...P.map(i => [at(i) * half, arch(at(i))]), ...P.reverse().map(i => [at(i) * half, under(at(i))])], 3, x, z, dx, dz);
+  for (let i = 0; i < n; i++) { const a = at(i), b = at(i + 1); strip(x, z, dx, dz, a * half, b * half, 3, Math.min(under(a), under(b)), arch((a + b) / 2)); }
+}
+for (const s of [-1, 1]) {
+  for (const k of [-1, 1]) stairs(s * (BX + BW / 2 + 1), k * 20, 0, -k); // por el pasillo de cada lado
+  stairs(s * 5, s * 26, 0, -s); stairs(s * -8, s * (BZ + BD / 2 + 1), -s, 0); // por el pasillo central y por el frente de la base
+  bridge(0, s * BZ, 1, 0, BX - BW / 2); bridge(s * 15.5, 0, 0, 1, BZ - BD / 2);
 }
 const cover = sandbags;
 for (const s of [-1, 1]) {
-  cover(s * -3.2, s * 10, 1.35, 1.35, 1.35); cover(0, s * 15, 3, .6, 2.3); // pantalla alta: evita tiros de base a base
-  cover(s * 12, s * -3.2, 1.35, 1.35, 1.35); cover(s * 8.5, s * 2.2, .6, 2.6, 1.1);
-  cover(s * 22.6, s * 7.5, 1.5, 1.5, 1.5); cover(s * 19.4, s * -9, 3.2, .6, 1.1);
-  cover(s * -10.75, s * 21.5, 4, .7, 1.1); cover(s * 10.75, s * 21.5, 4, .7, 1.1);
+  cover(s * -4, s * 12.3, 1.35, 1.35, 1.35); cover(0, s * 21.5, 3.2, .6, 2.3); // pantalla alta: evita tiros de base a base
+  cover(s * 17, s * -4.5, 1.35, 1.35, 1.35); cover(s * 11.5, s * 2.6, .6, 2.6, 1.1); cover(s * 23.5, s * 1.5, .6, 2.6, 1.1);
+  cover(s * 32.2, s * 10.5, 1.5, 1.5, 1.5); cover(s * 28.5, s * -11, 3.2, .6, 1.1); cover(s * 30, s * 24, .6, 2.6, 1.1); cover(s * 31, s * -27, 3.2, .6, 1.1);
+  cover(s * -15, s * 32, 4, .7, 1.1); cover(s * 15, s * 32, 4, .7, 1.1); cover(s * 2, s * 30, 2.6, .7, 1.1);
+  for (const k of [-1, 1]) { cover(s * 20.5, k * 9.5, 2.6, .6, 1.1, TOP); cover(s * 9, k * 23, .6, 2.6, 1.1, TOP); cover(s * 18, k * 20.5, 1.35, 1.35, 1.1, TOP); } // en los techos
 }
 
 // --- Grieta en el muro este, al fondo del cruce. Las balas la atraviesan; nadie puede salir por ella
@@ -434,9 +460,11 @@ solid(0, 0, 0, .8, 4.4, .8, 'wood');
   mesh(merge([...wood, ...leaves]), props3, 0, 0, 0); zones(canopy(blobs.map(([x, y, z, r]) => [x, y, z, r * 1.08, .85, pick(greens), isTouch ? 90 : 190]), .78), 2.2);
 }
 
+// Sitios altos desde los que vigilan las CPU: orillas de los techos y el centro de cada puente
+const POSTS = [-1, 1].flatMap(x => [...[-1, 1].flatMap(z => [V(x * 12.5, TOP, z * 8.5), V(x * 22.5, TOP, z * 8.5), V(x * 7.5, TOP, z * 23.5), V(x * 21.5, TOP, z * 24.5)]), V(x * 15.5, TOP + RISE, .5), V(.5, TOP + RISE, x * 16.5)]);
 MAPS.gaza = addMap({ name: 'Gaza', // un jefe que camina con su escuadra y lanza una granada por ronda
-  sun: 40, orbit: [27, 15, 31], shot: [17, 21, 32, 0, 0, 2],
-  ground: () => 'dirt', lanes: [-20.5, 0, 20.5], cols: [-20.5, -3.4, 3.4, 20.5], mid: x => x || pick([-3.4, 3.4]), push: s => V(rnd(-18, 18), 0, -s * 23), roam: () => V(pick([-20.5, -3.4, 3.4, 20.5]), 0, rnd(-24, 24)) });
+  sun: 56, orbit: [36, 19, 42],
+  ground: () => 'dirt', lanes: [-29, 0, 29], cols: [-29, -3, 3, 29], mid: x => x || pick([-3, 3]), push: s => V(rnd(-26, 26), 0, -s * 34), roam: () => Math.random() < .45 ? pick(POSTS).clone() : V(pick([-29, -3, 3, 29]), 0, rnd(-34, 34)), posts: POSTS });
 
 // ---------- Geometría: rayos y choques ----------
 const HIT = { t: 0, ax: -1 }; // resultado compartido: se lee al momento
@@ -468,7 +496,7 @@ function sees(a, b) {
   return true;
 }
 const blocked = (x, y, z, h) => {
-  for (const b of solids) if (x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1 && y + h > b.y0 + .001 && y < b.y1 - .001) return b;
+  for (const b of cur.near[cell(x, z)]) if (x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1 && y + h > b.y0 + .001 && y < b.y1 - .001) return b;
   return null;
 };
 function slide(e, ax, amt) {
@@ -549,41 +577,47 @@ function contactShade(m) {
   const t = ao.t.value = new THREE.DataTexture(D, W, H, THREE.RedFormat); t.unpackAlignment = 1; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; ao.s.value.set(m.HX + 1, m.HZ + 1);
 }
 contactShade(MAPS.gaza);
-let NX, NZ, free, prev, cur = null, baked = false;
+let NX, NZ, cur = null, baked = false;
 function useMap(id) {
   cur = MAPS[id];
-  ({ HX, HZ, solids } = cur); NX = HX * 2; NZ = HZ * 2; prev = new Int32Array(NX * NZ);
-  if (!cur.free) { cur.free = new Uint8Array(NX * NZ); for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) cur.free[z * NX + x] = blocked(x - HX + .5, .1, z - HZ + .5, STAND) ? 0 : 1; }
-  free = cur.free;
+  ({ HX, HZ, solids } = cur); NX = HX * 2; NZ = HZ * 2;
+  { const L = Array.from({ length: NX * NZ }, () => []); for (const b of solids) for (let z = Math.max(0, Math.floor(b.z0 - .5 + HZ)); z <= Math.min(NZ - 1, Math.floor(b.z1 + .5 + HZ)); z++) for (let x = Math.max(0, Math.floor(b.x0 - .5 + HX)); x <= Math.min(NX - 1, Math.floor(b.x1 + .5 + HX)); x++) L[z * NX + x].push(b); cur.near = L; } // lo que hay junto a cada casilla
   const c = sun.shadow.camera, q = cur.sun; Object.assign(c, { left: -q, right: q, top: q * .9, bottom: -q * .9 }); c.updateProjectionMatrix(); baked = false; setEnv(); // sus sombras se calculan al dibujarlo
 }
 const cell = (x, z) => clamp(Math.floor(z + HZ), 0, NZ - 1) * NX + clamp(Math.floor(x + HX), 0, NX - 1);
-useMap('gaza');
-function nearFree(x, z) {
-  let c = cell(x, z), best = c, bd = 1e9; if (free[c]) return c;
-  for (let i = 0; i < free.length; i++) if (free[i]) { const d = Math.hypot(i % NX - HX + .5 - x, (i / NX | 0) - HZ + .5 - z); if (d < bd) { bd = d; best = i; } }
-  return best;
-}
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-function route(from, to) {
-  const a = nearFree(from.x, from.z), g = nearFree(to.x, to.z), q = [g]; prev.fill(-1); prev[g] = g;
-  for (let i = 0; i < q.length && prev[a] < 0; i++) {
-    const c = q[i], x = c % NX, z = c / NX | 0;
-    for (const [dx, dz] of STEPS) {
-      const X = x + dx, Z = z + dz, n = Z * NX + X;
-      if (X < 0 || Z < 0 || X >= NX || Z >= NZ || !free[n] || prev[n] >= 0 || !free[z * NX + X] || !free[Z * NX + x]) continue;
-      prev[n] = c; q.push(n);
-    }
+// --- Rutas de las CPU: cada casilla puede tener varios suelos. Un enlace une dos suelos vecinos si se puede ir andando
+function tread(p, q, y) { // camina de p a q a partir de la altura y; devuelve la altura final, o null si algo lo impide
+  const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / .16));
+  for (let i = 1; i <= n; i++) {
+    const x = p.x + (q.x - p.x) * i / n, z = p.z + (q.z - p.z) * i / n;
+    for (let k = 0, b; b = blocked(x, y, z, STAND); k++) { if (k > 2 || b.y1 - y > .42) return null; y = b.y1; }
+    let f = 0; for (const b of cur.near[cell(x, z)]) if (b.y1 > f && b.y1 <= y + .002 && x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1) f = b.y1;
+    if (y - f > .7) return null; y = f;
   }
-  const out = []; if (prev[a] < 0) return out;
-  for (let c = a; ; c = prev[c]) { out.push(V(c % NX - HX + .5, 0, (c / NX | 0) - HZ + .5)); if (c === g) break; }
-  return out;
+  return y;
 }
-function clearWalk(a, b) {
-  const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / .3);
-  for (let i = 1; i <= n; i++) if (blocked(a.x + (b.x - a.x) * i / n, .1, a.z + (b.z - a.z) * i / n, 1)) return false;
-  return true;
+function nav() {
+  if (cur.nav) return cur.nav; const N = [], at = Array.from({ length: NX * NZ }, () => []);
+  for (let c = 0; c < NX * NZ; c++) { const x = c % NX - HX + .5, z = (c / NX | 0) - HZ + .5, Y = new Set([0]); for (const b of cur.near[c]) if (x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1) Y.add(b.y1); for (const y of Y) if (!blocked(x, y, z, STAND)) { const p = V(x, y, z); p.to = []; p.i = N.length; at[c].push(p); N.push(p); } }
+  for (const p of N) { const cx = Math.floor(p.x + HX), cz = Math.floor(p.z + HZ); for (const [dx, dz] of STEPS) { const X = cx + dx, Z = cz + dz; if (X < 0 || Z < 0 || X >= NX || Z >= NZ) continue; for (const q of at[Z * NX + X]) if (Math.abs(q.y - p.y) < 1.7) { const y = tread(p, q, p.y); if (y !== null && Math.abs(y - q.y) < .05) p.to.push(q); } } }
+  const back = N.map(() => []); for (const p of N) for (const q of p.to) back[q.i].push(p); N.forEach(p => { p.to = p.to.filter(q => q.to.includes(p)); }); // solo de ida y vuelta
+  const seen = new Uint8Array(N.length), q = [at[cell(0, HZ - 2.5)][0]]; seen[q[0].i] = 1; for (let i = 0; i < q.length; i++) for (const n of q[i].to) if (!seen[n.i]) { seen[n.i] = 1; q.push(n); } // fuera lo inalcanzable
+  for (const l of at) for (let i = l.length - 1; i >= 0; i--) if (!seen[l[i].i]) l.splice(i, 1);
+  return cur.nav = { N, at, prev: new Int32Array(N.length), reach: q };
 }
+function nearNode(p) { // el suelo alcanzable más cercano; estar en otro piso pesa más que estar lejos
+  const { at, reach } = nav(), cost = q => Math.hypot(q.x - p.x, q.z - p.z) + Math.abs(q.y - p.y) * 2.5; let best = null, bd = 1e9;
+  const X = Math.floor(p.x + HX), Z = Math.floor(p.z + HZ); for (let z = Z - 1; z <= Z + 1; z++) for (let x = X - 1; x <= X + 1; x++) if (x >= 0 && z >= 0 && x < NX && z < NZ) for (const q of at[z * NX + x]) { const d = cost(q); if (d < bd) { bd = d; best = q; } }
+  if (bd > 1.6) for (const q of reach) { const d = cost(q); if (d < bd) { bd = d; best = q; } } return best;
+}
+function route(from, to) {
+  const { N, prev } = nav(), a = nearNode(from), g = nearNode(to), q = [g], out = []; prev.fill(-1); prev[g.i] = g.i;
+  for (let i = 0; i < q.length && prev[a.i] < 0; i++) for (const n of q[i].to) if (prev[n.i] < 0) { prev[n.i] = q[i].i; q.push(n); }
+  if (prev[a.i] < 0) return out; for (let c = a; ; c = N[prev[c.i]]) { out.push(c.clone()); if (c === g) break; } return out;
+}
+useMap('gaza');
+function clearWalk(a, b) { const y = tread(a, b, a.y); return y !== null && Math.abs(y - b.y) < .4; }
 
 // ---------- Modelos ----------
 // Suaviza las caras que casi coinciden y deja vivos los cantos de verdad
@@ -1108,7 +1142,7 @@ function newMatch() {
     for (let i = 1; i < SIZES[0]; i++) ents.push(newEnt(0, NAMES[0][i - 1], true));
     for (let i = 0; i < SIZES[1]; i++) { const chief = i === SIZES[1] - 1; ents.push(newEnt(1, chief ? 'Jefe' : NAMES[1][i], true, chief)); }
   }
-  score = [0, 0]; swapped = false; night.next = false; warm(); newRound(); // toda partida empieza de día
+  score = [0, 0]; swapped = false; night.next = false; warm(); coverSpots(); newRound(); // toda partida empieza de día
 }
 // Prepara de una vez los sombreados de día y de noche: así la primera ronda nocturna no da un tirón
 const warmed = new Set();
@@ -1136,13 +1170,14 @@ function newSquad() {
     const lone = g.who.every(e => e.weapon === 'sniper'), style = lone ? 'acecho' : pick(['ataque', 'ataque', 'cautela', 'demora']); g.style = style;
     const own = V(g.col, 0, s * HZ * .5), mid = V(cur.mid(g.col), 0, 0), cross = V(cur.mid(pick(C)), 0, 0);
     g.goals = [...(style === 'ataque' || style === 'cautela' ? [] : [[own, style === 'acecho' ? rnd(5, 9) : rnd(2, 5)]]), [mid, style === 'cautela' ? rnd(2.5, 6) : 0], ...(Math.random() < .35 ? [[cross, 0]] : []), [cur.push(s), 0]];
+    if (Math.random() < .75) { const L = cur.posts.filter(p => p.z * s > -2 && p.z * s < 26 && (Math.abs(g.col) < 5 || p.x * g.col > 0)); const first = Math.random() < .7 ? 0 : 1; g.goals.splice(first, 1, [pick(L).clone(), rnd(6, 14)]); } // un techo o un puente de camino
     [g.goal, g.hold] = g.goals.shift();
   }
 }
 function squadGoal(e) { // siguiente destino con su grupo; null mientras espera a los demás o aguarda
   const a = e.ai, g = a.group, turn = [[0, 0], [1.2, .8], [-1.2, .8], [0, 1.9]][a.slot], spot = V(g.goal.x + turn[0], g.goal.y, g.goal.z + turn[1] * (swapped ? 1 : -1));
   if (a.step !== g.step) { a.step = g.step; a.tries = 0; a.there = false; return spot; }
-  if (!a.there) { if (Math.hypot(e.pos.x - spot.x, e.pos.z - spot.z) > 2.6 && ++a.tries < 4) return spot; a.there = true; g.first = g.first || now; }
+  if (!a.there) { if ((Math.hypot(e.pos.x - spot.x, e.pos.z - spot.z) > 2.6 || Math.abs(e.pos.y - spot.y) > 1.5) && ++a.tries < 4) return spot; a.there = true; g.first = g.first || now; }
   const all = g.who.every(q => !q.alive || q.ai.target || (q.ai.there && q.ai.step === g.step));
   if (now - g.first < g.hold || (!all && now - g.first < g.hold + 4)) return null;
   [g.goal, g.hold] = g.goals.shift() || [cur.roam(), Math.random() < .3 ? rnd(1, 3) : 0]; g.step++; g.first = 0; return squadGoal(e);
@@ -1373,12 +1408,8 @@ function sidearm(e) { // arma principal vacía con un enemigo cerca: escopeta. A
 // --- Coberturas: casillas pegadas a algo que tapa (sacos, muros)
 const intel = [null, null]; // lo último que vio cada equipo: se avisan entre compañeros
 function coverSpots() {
-  if (cur.covers) return cur.covers; const out = [], L = solids.filter(b => b.kind !== 'gap' && b.y0 < .3 && b.y1 >= .9 && Math.abs(b.x0 + b.x1) / 2 < HX - 1 && Math.abs(b.z0 + b.z1) / 2 < HZ - 1); // sin los bordes del mapa
-  for (let i = 0; i < free.length; i++) if (free[i]) {
-    const x = i % NX - HX + .5, z = (i / NX | 0) - HZ + .5; let near = false;
-    for (const b of L) if (Math.hypot(Math.max(b.x0 - x, x - b.x1, 0), Math.max(b.z0 - z, z - b.z1, 0)) < 1.1) near = true;
-    if (near) out.push({ p: V(x, 0, z) });
-  }
+  if (cur.covers) return cur.covers; const out = [], edge = b => Math.abs(b.x0 + b.x1) / 2 > HX || Math.abs(b.z0 + b.z1) / 2 > HZ; // sin los bordes del mapa
+  for (const p of nav().reach) for (const b of cur.near[cell(p.x, p.z)]) if (b.kind !== 'gap' && !edge(b) && b.y0 < p.y + .3 && b.y1 >= p.y + .9 && Math.hypot(Math.max(b.x0 - p.x, p.x - b.x1, 0), Math.max(b.z0 - p.z, p.z - b.z1, 0)) < .9) { out.push({ p }); break; }
   return cur.covers = out;
 }
 // ¿Tapa p de alguien cuyos ojos están en F? low: agachado queda oculto y de pie dispara por encima; peek: casilla desde la que se asoma
@@ -1387,7 +1418,7 @@ function shelter(p, F) {
   if (!hid(1.12) || !hid(.6)) return null;
   if (sees(V(p.x, p.y + 1.6, p.z), F)) return { low: true, peek: null };
   if (!hid(1.6)) return null;
-  for (const [dx, dz] of STEPS) { const q = V(p.x + dx, 0, p.z + dz); if (Math.abs(q.x) < HX && Math.abs(q.z) < HZ && free[cell(q.x, q.z)] && sees(V(q.x, 1.6, q.z), F) && clearWalk(p, q)) return { low: false, peek: q }; }
+  for (const q of p.to) if (Math.abs(q.y - p.y) < .5 && sees(V(q.x, q.y + 1.6, q.z), F)) return { low: false, peek: q };
   return { low: false, peek: null };
 }
 const flatD = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -1406,16 +1437,16 @@ function findCover(e, F, dest) {
   return null;
 }
 function learn(e, t, blur = 0) { // e se entera de dónde está t
-  e.ai.know = { pos: V(t.pos.x + rnd(-blur, blur), 0, t.pos.z + rnd(-blur, blur)), eye: V(t.pos.x, t.pos.y + 1.55, t.pos.z), t: now, who: t };
+  e.ai.know = { pos: V(t.pos.x + rnd(-blur, blur), t.pos.y, t.pos.z + rnd(-blur, blur)), eye: V(t.pos.x, t.pos.y + 1.55, t.pos.z), t: now, who: t };
 }
 function buddyGoal(e) { // el compañero va por delante de J1 y a un lado. Si J1 se queda quieto un rato, avanza por su cuenta
   const a = e.ai, s = swapped ? -1 : 1; if (!a.meAt || flatD(a.meAt, me.pos) > 4) { a.meAt = me.pos.clone(); a.meT = now; }
-  if (me.alive && now - a.meT < 9) { const g = V(clamp(me.pos.x + (me.pos.x > 0 ? -5 : 5), 2 - HX, HX - 2), 0, clamp(me.pos.z - s * 7, 3 - HZ, HZ - 3)); return flatD(g, e.pos) > 6 ? g : null; }
+  if (me.alive && now - a.meT < 9) { const g = V(clamp(me.pos.x + (me.pos.x > 0 ? -5 : 5), 2 - HX, HX - 2), me.pos.y, clamp(me.pos.z - s * 7, 3 - HZ, HZ - 3)); return flatD(g, e.pos) > 6 ? g : null; }
   a.leg++; return a.leg === 1 ? V(cur.mid(a.lane), 0, 0) : a.leg === 2 ? cur.push(s) : cur.roam();
 }
 function follow(e) { // un paso por el camino trazado: devuelve la dirección
   const a = e.ai; while (a.path.length > 1 && (flatD(a.path[0], e.pos) < .35 || (a.path.length > 2 && clearWalk(e.pos, a.path[1])))) a.path.shift();
-  const p = a.path[0]; if (!p) return null;
+  const p = a.path[0]; if (!p) return null; if (Math.abs(p.y - e.pos.y) > 1.3 && e.ground && !clearWalk(e.pos, p)) { a.path = []; return null; } // se cayó del camino
   const dx = p.x - e.pos.x, dz = p.z - e.pos.z, l = Math.hypot(dx, dz); if (l < .3) { a.path.shift(); return null; }
   return [dx / l, dz / l];
 }
@@ -1445,7 +1476,7 @@ function advance(e) { // de cobertura en cobertura hacia el destino, con una pau
   const a = e.ai, s = (e.team === 0) !== swapped ? 1 : -1, hurry = phaseT < 65 ? .2 : 1;
   if (!a.dest) { a.dest = a.via.shift() || (a.group ? squadGoal(e) : buddyGoal(e)); a.hops = 0; a.hop = null; a.path = []; }
   if (!a.dest) return { m: null, duck: false, ty: (s > 0 ? 0 : Math.PI) + Math.sin(now * .9 + (a.slot || 0) * 2) * .8 }; // vigila mientras espera
-  const dx = a.dest.x - e.pos.x, dz = a.dest.z - e.pos.z, l = Math.hypot(dx, dz) || 1, ahead = V(clamp(a.dest.x + dx / l * 18, 1 - HX, HX - 1), 1.6, clamp(a.dest.z + dz / l * 18, 1 - HZ, HZ - 1));
+  const dx = a.dest.x - e.pos.x, dz = a.dest.z - e.pos.z, l = Math.max(Math.hypot(dx, dz), Math.abs(a.dest.y - e.pos.y) > 1.5 ? 10 : 1), ahead = V(clamp(a.dest.x + dx / l * 18, 1 - HX, HX - 1), 1.6, clamp(a.dest.z + dz / l * 18, 1 - HZ, HZ - 1));
   if (!a.path.length && a.hop) {
     a.wait ||= now + rnd(.25, .85) * hurry; const mate = a.group?.who.some(q => q !== e && q.alive && q.ai.path.length && flatD(q.pos, e.pos) < 15); // relevos: uno corre y el otro cubre
     if (now < a.wait || (mate && now < a.wait + hurry)) return { m: nudge(e, a.hop.p), duck: a.hop.low && now < a.wait - .3, ty: Math.atan2(e.pos.x - ahead.x, e.pos.z - ahead.z) };
@@ -1479,7 +1510,7 @@ function bot(e, dt) {
   if (e.toss > 0) { // brazo atrás y suelta
     const was = e.toss; e.toss -= dt; if (was > .3 && e.toss <= .3) throwNade(e, a.plan);
   } else if (e.nades && a.spot && phaseT < ROUND - 3 && now - a.seen < 4 && now > (a.nadeT || 0) && !e.reload) {
-    a.nadeT = now + .3; const d = a.spot.distanceTo(e.pos); if (d > 7 && d < 26 && (a.plan = planNade(e, a.spot))) { e.toss = .7; e.next = Math.max(e.next, now + .8); }
+    a.nadeT = now + .3; const d = a.spot.distanceTo(e.pos); if (d > 7 && d < 34 && (a.plan = planNade(e, a.spot))) { e.toss = .7; e.next = Math.max(e.next, now + .8); }
   }
   const foe = a.target?.alive ? a.target : null; let wx = 0, wz = 0, duck = false, ty = e.yaw, tp = 0, speed = w.speed * .9, go = null;
   if (!foe) { e.shots = 0; if (e.ammo[e.weapon].mag < magOf(e) * .45) reload(e); }
@@ -1510,6 +1541,10 @@ function bot(e, dt) {
   const m = L.turn * dt; e.yaw += clamp(angle(ty - e.yaw), -m, m); e.pitch += clamp(tp - e.pitch, -m, m);
   for (const o of ents) if (o !== e && o.alive) { const dx = e.pos.x - o.pos.x, dz = e.pos.z - o.pos.z, d = Math.hypot(dx, dz); if (d < .85 && d > .01) { wx += dx / d * .7; wz += dz / d * .7; } }
   const l = Math.hypot(wx, wz); if (l > 1) { wx /= l; wz /= l; }
+  if (e.ground && e.pos.y > 2) { // en techos y puentes no hay barandal: las CPU no dan el paso que las tira
+    const air = (x, z) => !blocked(x, e.pos.y - 1.2, z, 1.15), dx = Math.sign(wx || e.vel.x) * .4, dz = Math.sign(wz || e.vel.z) * .4;
+    if (dx && air(e.pos.x + dx, e.pos.z)) wx = e.vel.x = 0; if (dz && air(e.pos.x, e.pos.z + dz)) wz = e.vel.z = 0;
+  }
   physics(e, wx, wz, speed, a.stuck > .4, duck, dt);
 }
 
