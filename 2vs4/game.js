@@ -359,6 +359,17 @@ for (const s of [-1, 1]) {
   stairs(s * 5, s * 26, 0, -s); stairs(s * -8, s * (BZ + BD / 2 + 1), -s, 0); // por el pasillo central y por el frente de la base
   bridge(0, s * BZ, 1, 0, BX - BW / 2); bridge(s * 15.5, 0, 0, 1, BZ - BD / 2);
 }
+// Borde de cada azotea, tan alto como los sacos, abierto donde llegan escaleras y puentes
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  const H = 1.1, W = .3, h = W / 2, X0 = BX - BW / 2, X1 = BX + BW / 2, Z0 = BZ - BD / 2, Z1 = BZ + BD / 2;
+  const edge = (x, z, along, len, gaps = []) => { // de (x, z) hacia +x o +z, medido en el cuadrante positivo
+    const ax = along === 'x', dx = ax ? sx : 0, dz = ax ? 0 : sz, t0 = ax ? x : z; let at = 0;
+    for (const [a, b] of [...gaps.map(q => q.map(v => v - t0)), [len, len]]) { profile([[at, TOP], [a, TOP], [a, TOP + H], [at, TOP + H]], W, x * sx, z * sz, dx, dz); strip(x * sx, z * sz, dx, dz, at, a, W, TOP, TOP + H); at = b; }
+  };
+  edge(X1 - h, Z0 + W, 'z', BD - W * 2, [[12.85, 14.65]]); edge(X0, Z1 - h, 'x', BW, sx === sz ? [] : [[13.35, 15.15]]);
+  edge(X0 + h, Z0 + TER + W, 'z', BD - TER - W * 2, [[15, 18], ...(sx === sz ? [[18.85, 20.65]] : [])]); edge(X0 + TER, Z0 + h, 'x', BW - TER, [[14, 17]]);
+  edge(X0, Z0 + TER + h, 'x', TER + W); edge(X0 + TER + h, Z0 + W, 'z', TER - W);
+}
 const cover = sandbags;
 for (const s of [-1, 1]) {
   cover(s * -4, s * 12.3, 1.35, 1.35, 1.35); cover(0, s * 21.5, 3.2, .6, 2.3); // pantalla alta: evita tiros de base a base
@@ -462,9 +473,9 @@ solid(0, 0, 0, .8, 4.4, .8, 'wood');
 
 // Sitios altos desde los que vigilan las CPU: orillas de los techos y el centro de cada puente
 const POSTS = [-1, 1].flatMap(x => [...[-1, 1].flatMap(z => [V(x * 12.5, TOP, z * 8.5), V(x * 22.5, TOP, z * 8.5), V(x * 7.5, TOP, z * 23.5), V(x * 21.5, TOP, z * 24.5)]), V(x * 15.5, TOP + RISE, .5), V(.5, TOP + RISE, x * 16.5)]);
-// Puestos de guardia en cada azotea, medidos en el cuadrante positivo: [x, z, hacia dónde mira en x, en z, si tiene sacos delante]
-const LOOKOUTS = [-1, 1].flatMap(sx => [-1, 1].flatMap(sz => [[20.5, 10.4, 0, -1, 1], [9.9, 23, -1, 0, 1], [12.5, 7.7, 0, -1], [18.5, 7.7, 0, -1], [6.7, 13.5, -1, 0], [6.7, 21.8, -1, 0], [23.3, 9, 1, 0], [23.3, 18, 1, 0]].map(([x, z, ox, oz, bag]) =>
-  ({ roof: sx + sz * 3, p: V(x * sx, TOP, z * sz), back: V((x - (bag ? 0 : ox * 3)) * sx, TOP, (z - (bag ? 0 : oz * 3)) * sz), bag: !!bag, yaw: Math.atan2(-ox * sx, -oz * sz) }))));
+// Puestos de guardia en cada azotea, medidos en el cuadrante positivo: [x, z, hacia dónde mira en x, en z]
+const LOOKOUTS = [-1, 1].flatMap(sx => [-1, 1].flatMap(sz => [[20.5, 10.4, 0, -1], [9.9, 23, -1, 0], [12.5, 7.7, 0, -1], [18.5, 7.7, 0, -1], [6.7, 13.5, -1, 0], [6.7, 21.8, -1, 0], [23.3, 9, 1, 0], [23.3, 18, 1, 0]].map(([x, z, ox, oz]) =>
+  ({ roof: sx + sz * 3, p: V(x * sx, TOP, z * sz), yaw: Math.atan2(-ox * sx, -oz * sz) }))));
 MAPS.gaza = addMap({ name: 'Gaza', // un jefe que camina con su escuadra y lanza una granada por ronda
   sun: 56, orbit: [36, 19, 42],
   ground: () => 'dirt', lanes: [-29, 0, 29], cols: [-29, -3, 3, 29], mid: x => x || pick([-3, 3]), push: s => V(rnd(-26, 26), 0, -s * 34), roam: () => Math.random() < .45 ? pick(POSTS).clone() : V(pick([-29, -3, 3, 29]), 0, rnd(-34, 34)), posts: POSTS });
@@ -1477,7 +1488,7 @@ function hunt(e) { // perdió al rival: unos van directos y otros lo rodean por 
   const a = e.ai, at = a.know.pos; a.know = null; a.cov = a.hop = null; a.path = []; a.hops = 0; a.nerve = rnd(2, 4) + (WEAPONS[e.weapon].scope ? 3 : 0); a.dest = at; a.via = [];
   if (flatD(at, e.pos) > 12 && Math.random() < LEVELS[cfg.diff].brain * (a.slot % 2 ? .9 : .35)) { const C = [...cur.cols].sort((x, y) => Math.abs(y - at.x) - Math.abs(x - at.x)); a.dest = V(C[Math.random() < .7 ? 0 : 1], 0, clamp(at.z + Math.sign(e.pos.z - at.z) * 3, 2 - HZ, HZ - 2)); a.via = [at]; }
 }
-// De guardia en una azotea: vigila desde la orilla o tras los sacos. Si le dan o recarga se agacha o se echa atrás, y cambia de puesto cada tanto o si oye algo
+// De guardia en una azotea: vigila por encima del borde o de los sacos. Si le dan o recarga se agacha, y cambia de puesto cada tanto o si oye algo
 function guard(e, foe) {
   const a = e.ai, G = a.guard, k = a.know;
   const move = ok => { const L = LOOKOUTS.filter(q => q.roof === G.roof && q !== G.at && ok(q)); if (!L.length) return; G.at = pick(L); G.t = now + rnd(6, 12); goTo(e, G.at.p); };
@@ -1485,10 +1496,10 @@ function guard(e, foe) {
   if (!foe && k && now - k.t > 1.5 && now > (G.look || 0)) { G.look = now + 2.5; if (!sees(V(e.pos.x, e.pos.y + 1.6, e.pos.z), k.eye)) move(q => sees(V(q.p.x, TOP + 1.6, q.p.z), k.eye)); if (now - k.t > 7) a.know = null; } // busca otro puesto desde el que se vea
   if (!foe && now > G.t) { G.t = now + rnd(6, 12); move(() => true); }
   if (!e.ammo[e.weapon].mag) reload(e);
-  const hide = now < G.low || e.reload > 0, spot = hide ? G.at.back : G.at.p;
-  if (!a.path.length && (flatD(e.pos, spot) > 3.6 || e.pos.y < TOP - .5)) goTo(e, G.at.p);
+  const spot = G.at.p;
+  if (!a.path.length && (flatD(e.pos, spot) > 1.6 || e.pos.y < TOP - .5)) goTo(e, G.at.p);
   const m = a.path.length ? follow(e) : null, near = !a.path.length;
-  return { m: m || (near ? nudge(e, spot) : null), duck: near && hide && G.at.bag, ty: m && !near ? Math.atan2(-m[0], -m[1]) : k && now - k.t < 3 ? Math.atan2(e.pos.x - k.pos.x, e.pos.z - k.pos.z) : G.at.yaw + Math.sin(now * .8 + e.pos.x) * .75 };
+  return { m: m || (near ? nudge(e, spot) : null), duck: near && (now < G.low || e.reload > 0), ty: m && !near ? Math.atan2(-m[0], -m[1]) : k && now - k.t < 3 ? Math.atan2(e.pos.x - k.pos.x, e.pos.z - k.pos.z) : G.at.yaw + Math.sin(now * .8 + e.pos.x) * .75 };
 }
 function advance(e) { // de cobertura en cobertura hacia el destino, con una pausa para mirar en cada una
   const a = e.ai, s = (e.team === 0) !== swapped ? 1 : -1, hurry = phaseT < 65 ? .2 : 1;
