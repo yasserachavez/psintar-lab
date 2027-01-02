@@ -192,6 +192,7 @@ const contact = () => ({ t: { value: null }, s: { value: new THREE.Vector2(1, 1)
 M.floor = surf({ map: T.floor }, { ground: aoGaza, d: [.5, .22, .5, .3], bump: 2.6, rough: 1 });
 M.wall = surf({ map: T.wall }, { d: [.55, .16, .3, .16], grime: .6, bump: 2.2, rough: .92 });
 M.wall.shadowSide = THREE.DoubleSide; // sin rayas de sol al pie del muro
+M.room = surf({ map: T.wall, color: 0xcfbda8 }, { d: [.55, .16, .3, .16], bump: 2.2, rough: .95 });
 M.cover = surf({ map: T.cover, color: HD ? 0xcfc3ae : 0xffffff }, { d: [1.3, .25, .45, .3], grime: .45, bump: 2, rough: 1 });
 // Caja con los cantos matados: los mismos vértices que una normal, pero los bordes atrapan la luz
 let boxIx; // los triángulos son los mismos en todas: se calculan una vez
@@ -305,10 +306,10 @@ function setSky(t) { // un color liso, o una panorámica que se pasa a cubo una 
 
 // Pila de sacos de arena: choca como una caja lisa y se dibuja con sacos sueltos (todos en un solo dibujado)
 const bags = [];
-function sandbags(x, z, w, d, h, y = 0) { // y: piso en el que se apoyan
-  solid(x, y, z, w, h, d, 'sand');
+function sandbags(x, z, w, d, h) {
+  solid(x, 0, z, w, h, d, 'sand');
   if (!world.has(M.cover)) world.set(M.cover, []);
-  world.get(M.cover).push({ g: tiled(w - .16, h - .1, d - .16, .8).translate(x, y + (h - .1) / 2, z) }); // relleno: tapa los huecos
+  world.get(M.cover).push({ g: tiled(w - .16, h - .1, d - .16, .8).translate(x, (h - .1) / 2, z) }); // relleno: tapa los huecos
   const rows = Math.max(1, Math.round(h / .27)), H = h / rows, thin = Math.min(w, d) <= .8;
   for (let k = 0; k < rows; k++) {
     const alongX = thin ? w >= d : k % 2 === 0, L = alongX ? w : d, D = alongX ? d : w; // las hiladas se cruzan
@@ -317,7 +318,7 @@ function sandbags(x, z, w, d, h, y = 0) { // y: piso en el que se apoyan
       if (k < rows - 1 && i > 0 && i < n - 1 && j > 0 && j < m - 1) continue; // los de dentro no se ven
       const cut = half && (i === 0 || i === n), len = L / n * (cut ? .5 : 1), a = half ? (i === 0 ? len / 2 : i === n ? L - len / 2 : i * L / n) : (i + .5) * L / n;
       const u = a - L / 2, v = (j + .5) * D / m - D / 2;
-      bags.push([x + (alongX ? u : v), y + (k + .5) * H, z + (alongX ? v : u), len, H, D / m, (alongX ? 0 : Math.PI / 2) + rnd(-.035, .035)]);
+      bags.push([x + (alongX ? u : v), (k + .5) * H, z + (alongX ? v : u), len, H, D / m, (alongX ? 0 : Math.PI / 2) + rnd(-.035, .035)]);
     }
   }
 }
@@ -335,8 +336,8 @@ for (const x of [-1, 1]) for (const z of [-1, 1]) {
   block(x * (IX + TER / 2), 0, z * (BZ + TER / 2), TER, TOP, BD - TER, M.wall, 4);
 }
 // Perfil [avance, altura] con ancho w, puesto en (x, z) y avanzando hacia (dx, dz)
-function profile(pts, w, x, z, dx, dz) {
-  const q = new THREE.Shape(); pts.forEach(([t, y], i) => q[i ? 'lineTo' : 'moveTo'](t, y)); const g = new THREE.ExtrudeGeometry(q, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2), uv = g.attributes.uv;
+function profile(pts, w, x, z, dx, dz, holes = []) {
+  const q = new THREE.Shape(); pts.forEach(([t, y], i) => q[i ? 'lineTo' : 'moveTo'](t, y)); q.holes = holes.map(([a, b, c, d]) => new THREE.Path([[a, c], [a, d], [b, d], [b, c]].map(p => new THREE.Vector2(...p)))); const g = new THREE.ExtrudeGeometry(q, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2), uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 4, uv.getY(i) / 4);
   world.get(M.wall).push({ g: crease(g.applyMatrix4(new THREE.Matrix4().makeBasis(V(dx, 0, dz), V(0, 1, 0), V(-dz, 0, dx)).setPosition(x, 0, z))) });
 }
@@ -359,13 +360,41 @@ for (const s of [-1, 1]) {
   stairs(s * 5, s * 26, 0, -s); stairs(s * -8, s * (BZ + BD / 2 + 1), -s, 0); // por el pasillo central y por el frente de la base
   bridge(0, s * BZ, 1, 0, BX - BW / 2); bridge(s * 15.5, 0, 0, 1, BZ - BD / 2);
 }
+// Un piso sobre cada bloque: muros con ventanas abiertas, puertas donde llegan escaleras y puentes, y losa arriba
+const FL = 2.9, WT = .3, SILL = 1.1, HEAD = 2.4, windows = []; // alto del piso, grueso del muro, y de dónde a dónde va el hueco de la ventana
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  const room = (sx + 1) + (sz + 1) / 2, X0 = BX - BW / 2, X1 = BX + BW / 2, Z0 = BZ - BD / 2, Z1 = BZ + BD / 2, h = WT / 2;
+  // Muro de (x, z) hacia +x o +z, medido en el cuadrante positivo; out: hacia dónde queda la calle
+  const wall = (x, z, along, len, out, doors = []) => {
+    const ax = along === 'x', dx = ax ? sx : 0, dz = ax ? 0 : sz, x0 = x * sx, z0 = z * sz, t0 = ax ? x : z, D = doors.map(([a, b]) => [a - t0, b - t0]), bar = (a, b, lo, hi) => strip(x0, z0, dx, dz, a, b, WT, TOP + lo, TOP + hi), holes = [], pts = [[0, TOP]];
+    let at = 0;
+    for (const [a, b] of [...D, [len, len]]) {
+      const L = a - at, n = Math.max(0, Math.floor((L - .5) / 3)), gap = (L - n * 1.9) / (n + 1);
+      for (let i = 0; i < n; i++) {
+        const u = at + gap + i * (1.9 + gap), m = u + .95; bar(u - gap, u, 0, FL); bar(u, u + 1.9, 0, SILL); bar(u, u + 1.9, HEAD, FL); holes.push([u, u + 1.9, TOP + SILL, TOP + HEAD]);
+        windows.push({ room, p: V(x0 + dx * m - (ax ? 0 : out * sx * .6), TOP, z0 + dz * m - (ax ? out * sz * .6 : 0)), yaw: ax ? (out * sz > 0 ? Math.PI : 0) : (out * sx > 0 ? -Math.PI / 2 : Math.PI / 2) });
+      }
+      if (L - n * 1.9 > .01) bar(a - gap, a, 0, FL);
+      if (b > a) { bar(a, b, 2.5, FL); pts.push([a, TOP], [a, TOP + 2.5], [b, TOP + 2.5], [b, TOP]); } at = b;
+    }
+    profile([...pts, [len, TOP], [len, TOP + FL], [0, TOP + FL]], WT, x0, z0, dx, dz, holes);
+  };
+  wall(X1 - h, Z0 + WT, 'z', BD - WT * 2, 1, [[12.85, 14.65]]); wall(X0, Z1 - h, 'x', BW, 1, sx === sz ? [] : [[13.35, 15.15]]);
+  wall(X0 + h, Z0 + TER + WT, 'z', BD - TER - WT * 2, -1, [[15.2, 17.8], ...(sx === sz ? [[18.85, 20.65]] : [])]); wall(X0 + TER, Z0 + h, 'x', BW - TER, -1, [[14.2, 16.8]]);
+  wall(X0, Z0 + TER + h, 'x', TER + WT, -1); wall(X0 + TER + h, Z0 + WT, 'z', TER - WT, -1); // la esquina que le falta al bloque
+  const o = .25, y = TOP + FL, q = new THREE.Shape([[X0 + TER - o, Z0 - o], [X1 + o, Z0 - o], [X1 + o, Z1 + o], [X0 - o, Z1 + o], [X0 - o, Z0 + TER - o], [X0 + TER - o, Z0 + TER - o]].map(([x, z]) => new THREE.Vector2(x * sx, -z * sz)));
+  const g = new THREE.ExtrudeGeometry(q, { depth: .3, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y, 0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 4, uv.getY(i) / 4);
+  world.get(M.wall).push({ g: crease(g) });
+  const f = new THREE.ShapeGeometry(new THREE.Shape([[X0 + TER, Z0], [X1, Z0], [X1, Z1], [X0, Z1], [X0, Z0 + TER], [X0 + TER, Z0 + TER]].map(([x, z]) => new THREE.Vector2(x * sx, -z * sz)))).rotateX(-Math.PI / 2).translate(0, TOP + .015, 0), fu = f.attributes.uv; for (let i = 0; i < fu.count; i++) fu.setXY(i, fu.getX(i) / 4, fu.getY(i) / 4);
+  world.has(M.room) || world.set(M.room, []); world.get(M.room).push({ g: f }); // suelo de adentro: bajo techo no le llega el azul del cielo
+  solid(sx * (BX + TER / 2), y, sz * BZ, BW - TER + o * 2, .3, BD + o * 2, 'stone'); solid(sx * (X0 + TER / 2 - o), y, sz * (BZ + TER / 2), TER, .3, BD - TER + o * 2, 'stone');
+}
 const cover = sandbags;
 for (const s of [-1, 1]) {
   cover(s * -4, s * 12.3, 1.35, 1.35, 1.35); cover(0, s * 21.5, 3.2, .6, 2.3); // pantalla alta: evita tiros de base a base
   cover(s * 17, s * -4.5, 1.35, 1.35, 1.35); cover(s * 11.5, s * 2.6, .6, 2.6, 1.1); cover(s * 23.5, s * 1.5, .6, 2.6, 1.1);
   cover(s * 32.2, s * 10.5, 1.5, 1.5, 1.5); cover(s * 28.5, s * -11, 3.2, .6, 1.1); cover(s * 30, s * 24, .6, 2.6, 1.1); cover(s * 31, s * -27, 3.2, .6, 1.1);
   cover(s * -15, s * 32, 4, .7, 1.1); cover(s * 15, s * 32, 4, .7, 1.1); cover(s * 2, s * 30, 2.6, .7, 1.1);
-  for (const k of [-1, 1]) { cover(s * 20.5, k * 9.5, 2.6, .6, 1.1, TOP); cover(s * 9, k * 23, .6, 2.6, 1.1, TOP); cover(s * 18, k * 20.5, 1.35, 1.35, 1.1, TOP); } // en los techos
 }
 
 // --- Grieta en el muro este, al fondo del cruce. Las balas la atraviesan; nadie puede salir por ella
@@ -460,8 +489,8 @@ solid(0, 0, 0, .8, 4.4, .8, 'wood');
   mesh(merge([...wood, ...leaves]), props3, 0, 0, 0); zones(canopy(blobs.map(([x, y, z, r]) => [x, y, z, r * 1.08, .85, pick(greens), isTouch ? 90 : 190]), .78), 2.2);
 }
 
-// Sitios altos desde los que vigilan las CPU: orillas de los techos y el centro de cada puente
-const POSTS = [-1, 1].flatMap(x => [...[-1, 1].flatMap(z => [V(x * 12.5, TOP, z * 8.5), V(x * 22.5, TOP, z * 8.5), V(x * 7.5, TOP, z * 23.5), V(x * 21.5, TOP, z * 24.5)]), V(x * 15.5, TOP + RISE, .5), V(.5, TOP + RISE, x * 16.5)]);
+// Sitios altos a los que va la escuadra: el centro de cada puente y las ventanas
+const POSTS = [-1, 1].flatMap(x => [V(x * 15.5, TOP + RISE, .5), V(.5, TOP + RISE, x * 16.5)]).concat(windows.map(q => q.p));
 MAPS.gaza = addMap({ name: 'Gaza', // un jefe que camina con su escuadra y lanza una granada por ronda
   sun: 56, orbit: [36, 19, 42],
   ground: () => 'dirt', lanes: [-29, 0, 29], cols: [-29, -3, 3, 29], mid: x => x || pick([-3, 3]), push: s => V(rnd(-26, 26), 0, -s * 34), roam: () => Math.random() < .45 ? pick(POSTS).clone() : V(pick([-29, -3, 3, 29]), 0, rnd(-34, 34)), posts: POSTS });
@@ -1158,14 +1187,16 @@ const nextPlan = deck(['parejas', 'tres y uno', 'juntos', 'dispersos']);
 const nextGuns = deck([['ak', 'sniper', 'shotgun'], ['ak', 'ak', 'sniper'], ['shotgun', 'ak', 'sniper'], ['ak', 'shotgun', 'shotgun'], ['sniper', 'sniper', 'shotgun'], ['ak', 'ak', 'shotgun']]);
 let squad = { plan: '', groups: [] };
 function newSquad() {
-  const foes = shuffle(ents.filter(e => e.team)), plan = nextPlan(), C = cur.cols, flip = pick([0, 1]), side = flip ? [C[3], C[2]] : [C[0], C[1]], other = flip ? [C[0], C[1]] : [C[3], C[2]];
-  const parts = plan === 'dispersos' ? shuffle(C).map(c => [1, c]) : plan === 'juntos' ? [[4, pick(C)]] : plan === 'parejas' ? [[2, pick(side)], [2, pick(other)]] : [[3, pick(side)], [1, pick(other)]];
+  const all = shuffle(ents.filter(e => e.team)), guards = all.filter(e => !e.chief).slice(0, 2), foes = all.filter(e => !guards.includes(e)), plan = nextPlan(), C = cur.cols, flip = pick([0, 1]), side = flip ? [C[3], C[2]] : [C[0], C[1]], other = flip ? [C[0], C[1]] : [C[3], C[2]];
+  const parts = plan === 'juntos' || plan === 'parejas' ? [[2, pick(C)]] : [[1, pick(side)], [1, pick(other)]]; // los otros dos van siempre de guardia en un piso
   const guns = shuffle(nextGuns()), lead = 'ak'; let k = 0;
   if (guns.filter(q => q === lead).length > 1) guns[guns.indexOf(lead)] = ['ak', 'sniper', 'shotgun'].find(q => !guns.includes(q)); // contando la del jefe, nunca tres iguales
-  for (const e of foes) if (!e.chief) { e.weapon = guns.pop() || 'ak'; giveGun(e); }
+  guns.sort((a, b) => (b === 'shotgun') - (a === 'shotgun')); for (const e of [...guards, ...foes]) if (!e.chief) { e.weapon = guns.pop() || 'ak'; if (e.ai && guards.includes(e) && e.weapon === 'shotgun') e.weapon = 'sniper'; giveGun(e); } // la escopeta, para los que andan
   squad = { plan, groups: parts.map(([size, col]) => ({ col, who: foes.slice(k, k += size), step: 0, goal: null, first: 0, hold: 0 })) };
   const s = swapped ? 1 : -1, xs = foes.map(e => e.pos.x).sort((a, b) => a - b); let i = 0;
   for (const g of [...squad.groups].sort((a, b) => a.col - b.col)) for (const e of g.who) { e.pos.x = xs[i++]; e.ai.group = g; e.ai.slot = g.who.indexOf(e); } // cada grupo sale junto
+  const own = windows.filter(q => q.p.z * s > 0), room = pick(own).room, W = shuffle(own.filter(q => q.room === room)); // empiezan ya arriba, en uno de los dos edificios de su lado
+  guards.forEach((e, k) => { const q = W[k]; e.ai.guard = { room, win: q, t: now + rnd(6, 12), low: 0 }; e.pos.copy(q.p); e.yaw = q.yaw; });
   for (const g of squad.groups) {
     const lone = g.who.every(e => e.weapon === 'sniper'), style = lone ? 'acecho' : pick(['ataque', 'ataque', 'cautela', 'demora']); g.style = style;
     const own = V(g.col, 0, s * HZ * .5), mid = V(cur.mid(g.col), 0, 0), cross = V(cur.mid(pick(C)), 0, 0);
@@ -1472,8 +1503,24 @@ function hunt(e) { // perdió al rival: unos van directos y otros lo rodean por 
   const a = e.ai, at = a.know.pos; a.know = null; a.cov = a.hop = null; a.path = []; a.hops = 0; a.nerve = rnd(2, 4) + (WEAPONS[e.weapon].scope ? 3 : 0); a.dest = at; a.via = [];
   if (flatD(at, e.pos) > 12 && Math.random() < LEVELS[cfg.diff].brain * (a.slot % 2 ? .9 : .35)) { const C = [...cur.cols].sort((x, y) => Math.abs(y - at.x) - Math.abs(x - at.x)); a.dest = V(C[Math.random() < .7 ? 0 : 1], 0, clamp(at.z + Math.sign(e.pos.z - at.z) * 3, 2 - HZ, HZ - 2)); a.via = [at]; }
 }
+// De guardia en un piso: se asoma a una ventana, se agacha cuando le dan o recarga, y cambia de ventana cada tanto o si oye algo
+function guard(e, foe) {
+  const a = e.ai, G = a.guard, k = a.know, hit = now - a.hitT < .15, mag = e.ammo[e.weapon].mag;
+  const move = ok => { const L = windows.filter(q => q.room === G.room && q !== G.win && !ents.some(o => o !== e && o.alive && o.ai.guard?.win === q) && ok(q)); if (!L.length) return; G.win = pick(L); G.t = now + rnd(6, 12); goTo(e, G.win.p); };
+  if (hit && now > G.low) { G.low = now + rnd(.7, 1.6); if (Math.random() < .5) G.t = Math.min(G.t, G.low); }
+  if (!foe && k && now - k.t > 1.5 && now > (G.look || 0)) { G.look = now + 2.5; if (!sees(V(e.pos.x, e.pos.y + 1.6, e.pos.z), k.eye)) move(q => sees(V(q.p.x, TOP + 1.6, q.p.z), k.eye)); if (now - k.t > 7) a.know = null; } // busca otra ventana desde la que se vea
+  if (!foe && now > G.t) { G.t = now + rnd(6, 12); move(() => true); }
+  if (!mag) reload(e);
+  if (!a.path.length && (flatD(e.pos, G.win.p) > 1.6 || e.pos.y < TOP - .5)) goTo(e, G.win.p);
+  const m = a.path.length ? follow(e) : null, near = !a.path.length;
+  return { m: m || (near ? nudge(e, G.win.p) : null), duck: near && (now < G.low || e.reload > 0), ty: m && !near ? Math.atan2(-m[0], -m[1]) : k && now - k.t < 3 ? Math.atan2(e.pos.x - k.pos.x, e.pos.z - k.pos.z) : G.win.yaw + Math.sin(now * .8 + e.pos.x) * .75 };
+}
 function advance(e) { // de cobertura en cobertura hacia el destino, con una pausa para mirar en cada una
   const a = e.ai, s = (e.team === 0) !== swapped ? 1 : -1, hurry = phaseT < 65 ? .2 : 1;
+  if (!a.group && me.alive && me.pos.y > TOP - .2) { // J1 está arriba: el compañero deja lo que hacía y sube con él
+    if (!a.meAt || flatD(a.meAt, me.pos) > 4) { a.meAt = me.pos.clone(); a.meT = now; }
+    if (Math.abs(e.pos.y - me.pos.y) > 2.5 && now - a.meT < 20 && now > (a.up || 0)) { a.up = now + 3; a.dest = me.pos.clone(); a.via = []; a.hop = null; a.hops = 0; a.path = []; }
+  }
   if (!a.dest) { a.dest = a.via.shift() || (a.group ? squadGoal(e) : buddyGoal(e)); a.hops = 0; a.hop = null; a.path = []; }
   if (!a.dest) return { m: null, duck: false, ty: (s > 0 ? 0 : Math.PI) + Math.sin(now * .9 + (a.slot || 0) * 2) * .8 }; // vigila mientras espera
   const dx = a.dest.x - e.pos.x, dz = a.dest.z - e.pos.z, l = Math.max(Math.hypot(dx, dz), Math.abs(a.dest.y - e.pos.y) > 1.5 ? 10 : 1), ahead = V(clamp(a.dest.x + dx / l * 18, 1 - HX, HX - 1), 1.6, clamp(a.dest.z + dz / l * 18, 1 - HZ, HZ - 1));
@@ -1514,9 +1561,10 @@ function bot(e, dt) {
   }
   const foe = a.target?.alive ? a.target : null; let wx = 0, wz = 0, duck = false, ty = e.yaw, tp = 0, speed = w.speed * .9, go = null;
   if (!foe) { e.shots = 0; if (e.ammo[e.weapon].mag < magOf(e) * .45) reload(e); }
+  if (a.guard) { a.cov = a.hop = null; go = guard(e, foe); if (!foe) ty = go.ty; }
   {
     const k = a.know, near = w.pellets && !e.reload && k && flatD(k.pos, e.pos) > 13 && now - a.hitT > .8; // con escopeta hay que acercarse
-    if (!near && k && (foe || now - k.t < (a.cov ? a.nerve : 1.2))) {
+    if (a.guard); else if (!near && k && (foe || now - k.t < (a.cov ? a.nerve : 1.2))) {
       if (a.dest) { a.dest = a.hop = null; a.via = []; a.path = []; }
       if (a.cov && now > a.cov.chk) { a.cov.chk = now + .45; const q = shelter(a.cov.p, k.eye); if (!q || !(q.low || q.peek)) { a.cov = null; a.path = []; } else { a.cov.low = q.low; a.cov.peek = q.peek; } } // el rival se movió y ya no tapa
       if (!a.cov && now > a.covT) { a.covT = now + rnd(.6, 1.1); const need = !foe || now - a.hitT < 1 || e.reload || e.ammo[e.weapon].mag < 4 || e.hp < 50; if (Math.random() < L.brain * (need ? 1 : .3) && (a.cov = findCover(e, k.eye))) { a.cov.st = 'go'; a.cov.chk = now + .6; goTo(e, a.cov.p); } }
