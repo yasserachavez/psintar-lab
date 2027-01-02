@@ -1317,7 +1317,7 @@ function gunModel(id, open = false, low = false) { // open: bípode desplegado, 
       plate(E, [[-.0035, -.122], [.0035, -.122], [.0035, -.136], [.009, -.139], [.009, -.143], [-.0035, -.143]], .003, { p: free, bev: .0006 }); // seguro
       const sp = [[.0046, -.004], [.0046, .07], ...curve([[.0046, .07], [.0012, .088], [-.0045, .106], [-.0098, .122]], 10)], ed = [[-.0205, -.004], [-.0205, .012], [-.0175, .016], [-.0196, .022], ...curve([[-.0196, .022], [-.0202, .07], [-.0172, .098], [-.0098, .122]], 12)], md = [[-.0085, .02], [-.0085, .088], [-.0098, .122]];
       plate(R, [...sp, ...[...md].reverse(), [-.0175, .016], [-.0205, .012], [-.0205, -.004]], .0046, { p: blade, bev: .0009 }); plate(R2, [...md, ...[...ed.slice(3)].reverse()], .003, { p: blade, bev: .0007 }); const cut = ed.slice(4); plate(E, [...cut, ...cut.map(([x, y]) => [x + .0014, y - .0006]).reverse()], .0034, { p: blade, bev: 0 }); plate(T, [[-.0015, .024], [.0005, .024], [.0005, .066], [-.0015, .066]], .0049, { p: blade, bev: 0 });
-      g.userData.spin = k => { blade.rotation.z = A - k * Math.PI; free.rotation.z = k * 3 * Math.PI; }; g.userData.spin(0); // k = 1: cerrada
+      g.userData.spin = (k, x = 0) => { blade.rotation.z = A - k * Math.PI; free.rotation.z = (k * 3 + x * 2) * Math.PI; }; g.userData.spin(0); // k = 1: cerrada
     }
     if (low) { const q = new THREE.Group(); q.rotation.y = -Math.PI / 2; q.position.set(0, -.045, .05); for (const o of [...g.children]) if (o !== mag) q.add(o); g.add(q); }
     g.userData.muzzle = V();
@@ -1358,8 +1358,8 @@ function trimmed(r, s, cam) { // se elige al dibujar; sirve para cualquier cáma
 }
 // Funde un arma dejando sueltas las partes que se mueven o se quitan
 function finish(g, mat) {
-  const { mag, bolt, pump, blade, free, optics, tip } = g.userData, O = Object.values(optics || {}), parts = [mag, bolt, pump, blade, tip, ...O.map(o => o.h)].filter(Boolean); if (free) bake(free, [], mat);
-  for (const q of parts) if (q.children.length) bake(q, [free, ...O.flatMap(o => o.keep)].filter(Boolean), mat); if (g.children.some(q => !parts.includes(q))) bake(g, parts, mat); return g;
+  const { mag, bolt, pump, blade, free, hand, curl, open, optics, tip } = g.userData, inner = [free, curl, open].filter(Boolean), O = Object.values(optics || {}), parts = [mag, bolt, pump, blade, hand, tip, ...O.map(o => o.h)].filter(Boolean); for (const q of inner) bake(q, [], mat);
+  for (const q of parts) if (q.children.length) bake(q, [...inner, ...O.flatMap(o => o.keep)], mat); if (g.children.some(q => !parts.includes(q))) bake(g, parts, mat); return g;
 }
 const gunGeo = {}, botGun = id => gunGeo[id] ||= trim(bake(gunModel(id, false, true)).geometry);
 // Sombra redonda bajo cada personaje: evita recalcular todo el mapa de sombras en cada fotograma
@@ -1743,7 +1743,13 @@ function updateFx(dt) {
 // ---------- Primera persona ----------
 const vmCam = new THREE.PerspectiveCamera(58, 1, .01, 5);
 const vmSky = new THREE.HemisphereLight(0xcfc8ff, 0xe8b9b0, 2.2), vmSun = new THREE.DirectionalLight(0xffe4c8, 3); vmSun.position.set(-1, 1.4, .8); vmScene.add(vmSky, vmSun);
-const vm = { root: new THREE.Group(), guns: {}, ads: 0, kick: 0, swap: 0, cut: 9, dir: 1, draw: 9, sway: V() }; vmScene.add(vm.root);
+const vm = { root: new THREE.Group(), guns: {}, ads: 0, kick: 0, swap: 0, cut: 9, dir: 1, draw: 9, sway: V(), lag: V(), sp: 0, ph: 0, tilt: 0, dip: 0, dipV: 0, lift: 0, y: null, fall: 0, idle: 0, trick: -1, flair: 0, pose: [0, 0, 0, 0, 0, 0] };
+const soft = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, near = (k, dt) => 1 - Math.exp(-dt * k); // near: acercarse a un valor igual de suave a cualquier cantidad de cuadros
+// Tajos [tiempo, x, y, z, giro x, y, z]: toma vuelo, cruza, sigue de largo y regresa
+const SWINGS = [[[0, 0, 0, 0, 0, 0, 0], [.05, .03, .012, .03, .06, -.16, -.28], [.14, -.18, .035, -.085, 0, .26, .95], [.25, -.16, -.015, -.05, .1, .2, .72], [.45, 0, 0, 0, 0, 0, 0]], [[0, 0, 0, 0, 0, 0, 0], [.05, -.05, -.02, .02, .1, .1, .38], [.14, -.06, .065, -.15, -.55, 0, -.78], [.25, -.01, .0, -.08, -.25, 0, -.55], [.45, 0, 0, 0, 0, 0, 0]]];
+const swingAt = (K, t, i) => { for (let n = 1; n < K.length; n++) if (t < K[n][0]) { const a = K[n - 1], b = K[n]; return a[i] + (b[i] - a[i]) * soft((t - a[0]) / (b[0] - a[0])); } return 0; };
+// Truco con el cuchillo: cuánto dura y cada cuántos segundos
+const TRICK = 1.7, EVERY = 10; vmScene.add(vm.root);
 const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(.05, 0), new THREE.MeshBasicMaterial({ color: 0xffd98a })); flash.visible = false;
 const flashLight = new THREE.PointLight(0xffc070, 0, 9, 1.5); scene.add(flashLight);
 const vmMat = twin(gunMat);
@@ -1752,10 +1758,16 @@ for (const id of ORDER) {
   const finger = (r, ...pts) => { mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => V(...q))), 12, r, 9), glove, 0, 0, 0, to); for (const q of [pts[0], pts[pts.length - 1]]) mesh(new THREE.SphereGeometry(r, 9, 7), glove, ...q, to); };
   const lump = (r, x, y, z, a, c, e) => mesh(new THREE.SphereGeometry(r, 14, 10), glove, x, y, z, to).scale.set(a, c, e);
   if (WEAPONS[id].knife) { // solo la derecha, cerrada sobre el mango: la palma por el lomo y las yemas del lado de la cara
-    const h = to = new THREE.Group(); h.rotation.z = .68; g.add(h); lump(.03, .0245, -.004, -.004, .72, 1.42, .92); lump(.022, .027, -.036, .004, .95, 1.1, 1);
-    for (let k = 0; k < 4; k++) { const y = .031 - k * .0198, c = k === 3 ? -.001 : 0; finger(.0094 + c, [.022, y, -.013], [.004, y + .001, -.0215], [-.0185, y, -.0115], [-.0195, y - .001, .006], [-.0085, y - .002, .0155]); }
+    const h = to = new THREE.Group(); h.rotation.z = .68; lump(.03, .0245, -.004, -.004, .72, 1.42, .92); lump(.022, .027, -.036, .004, .95, 1.1, 1);
+    const kar = id === 'karambit', hand = new THREE.Group(), curl = new THREE.Group(), open = new THREE.Group(); g.add(hand); hand.add(h, curl); curl.rotation.z = open.rotation.z = .68; g.userData.hand = hand; g.userData.curl = curl;
+    if (kar) { // el índice pasa por la argolla y los demás quedan sueltos
+      hand.add(open); g.userData.open = open; to = open; finger(.0096, [.022, .033, -.005], [.012, .037, -.022], [-.003, .0345, -.016], [-.0055, .034, .002], [-.004, .031, .017]);
+      for (let k = 1; k < 4; k++) { const y = .031 - k * .0198; finger(.0093, [.022, y, -.011], [.006, y, -.031], [-.014, y - .003, -.034], [-.027, y - .008, -.019]); } finger(.0102, [.027, .012, .008], [.0215, .034, .019], [.014, .052, .026], [.009, .064, .025]);
+      g.userData.slide = o => { hand.position.set(.05 * o, -.087 * o, 0); open.visible = o > .3; curl.visible = !open.visible; }; g.userData.slide(0);
+    }
+    to = curl; for (let k = 0; k < 4; k++) { const y = .031 - k * .0198, c = k === 3 ? -.001 : 0; finger(.0094 + c, [.022, y, -.013], [.004, y + .001, -.0215], [-.0185, y, -.0115], [-.0195, y - .001, .006], [-.0085, y - .002, .0155]); }
     finger(.0102, [.027, .012, .008], [.0225, .034, .0165], [.008, .0455, .0185], [-.006, .0475, .0165]);
-    const a = V(.047, -.016, .004), b = V(.185, -.2, .36), s = mesh(new THREE.CylinderGeometry(.033, .056, a.distanceTo(b), 12), sleeve, 0, 0, 0, g); s.position.copy(a).add(b).multiplyScalar(.5); s.quaternion.setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize());
+    const a = V(.047, -.016, .004), b = V(.185, -.2, .36), s = mesh(new THREE.CylinderGeometry(.033, .056, a.distanceTo(b), 12), sleeve, 0, 0, 0, hand); s.position.copy(a).add(b).multiplyScalar(.5); s.quaternion.setFromUnitVectors(V(0, 1, 0), a.clone().sub(b).normalize());
     finish(g, vmMat); g.visible = false; vm.root.add(g); vm.guns[id] = g; continue;
   }
   { // mano derecha: palma tras la empuñadura, dedos que la rodean por delante y el índice en el gatillo
@@ -1886,7 +1898,7 @@ function say(a, b = '', t = 0) { $('msg').children[0].textContent = a; $('msg').
 let zoom = 0;
 const sightOf = id => RAILS.includes(id) && SIGHTS[cfg.optic[id]];
 const fovNow = () => { const w = WEAPONS[me.weapon]; return zoom && me.alive ? sightOf(me.weapon)?.fov || w.zoom[zoom - 1] : 75; };
-function setWeapon(id) { if (!me?.alive || me.weapon === id) return; vm.prev = me.weapon; me.weapon = id; me.reload = 0; me.next = now + (WEAPONS[id].knife ? .3 : .45); zoom = held = 0; vm.swap = WEAPONS[id].knife ? .6 : 1; vm.draw = 0; vm.cut = 9; giveGun(me); sound(WEAPONS[id].knife ? 'flick' : 'in'); }
+function setWeapon(id) { if (!me?.alive || me.weapon === id) return; vm.prev = me.weapon; me.weapon = id; me.reload = 0; me.next = now + (WEAPONS[id].knife ? .3 : .45); zoom = held = 0; vm.swap = WEAPONS[id].knife ? .6 : 1; vm.draw = 0; vm.cut = 9; vm.idle = 0; vm.trick = -1; giveGun(me); sound(WEAPONS[id].knife ? 'flick' : 'in'); }
 // ---------- Granada del jefe de Gaza: rebota, parpadea y pita antes de estallar. Los muros y sacos protegen
 const nade = { on: false, p: V(), v: V(), t: 0, by: null, beep: 0, m: new THREE.Group() }, NADE_G = 13, NADE_R = 6;
 {
@@ -1932,7 +1944,7 @@ function reload(e) { const w = WEAPONS[e.weapon], a = e.ammo[e.weapon]; if (e.re
 const LYING = [['head', .12, .25, .48, .12], ['body', .29, 0, .3, -.1], ['body', .26, 0, .34, -.5], ['legs', .2, 0, .28, -.95], ['legs', .2, 0, .26, -1.3]]; // tendido: la cabeza delante y el resto detrás [zona, radio, abajo, arriba, adelante]
 // Cuchillazo: alcanza al enemigo más cercano que quede enfrente, sin muro de por medio. No hace ruido que oigan las CPU
 function slash(e, w) {
-  if (now < e.next || !e.alive || phase === 'ready') return false; e.next = now + w.rate; vm.cut = 0; vm.dir *= -1; sound('slash', e);
+  if (now < e.next || !e.alive || phase === 'ready') return false; e.next = now + w.rate; vm.cut = 0; vm.trick = -1; vm.dir *= -1; sound('slash', e);
   const o = V(e.pos.x, e.pos.y + e.eye, e.pos.z), f = dirFrom(e.yaw, e.pitch), fl = Math.cos(e.pitch) || 1; let hit = null, far = w.reach;
   for (const t of ents) {
     if (!t.alive || t.team === e.team) continue; const dx = t.pos.x - o.x, dz = t.pos.z - o.z, d = Math.hypot(dx, dz), y = clamp(o.y + f.y * d / fl, t.pos.y + .15, t.pos.y + t.h - .15);
@@ -2266,13 +2278,14 @@ function animate(e, dt) {
       const L = sun.position, far = camera.position.distanceTo(e.pos) > (isTouch ? 14 : 45), lit = !far && sees(V(e.pos.x, e.pos.y + 1.1, e.pos.z), V(e.pos.x + L.x, e.pos.y + 1.1 + L.y, e.pos.z + L.z)); b.dark.opacity += ((lit ? night.on ? .42 : .56 : 0) - b.dark.opacity) * Math.min(1, dt * 9);
       const on = b.dark.opacity > .03 && !far, kx = L.x / L.y, kz = L.z / L.y, Y = y + .02; for (const q of b.cast) q.visible = on; b.flatten.set(1, -kx, 0, kx * Y, 0, 0, 0, Y, 0, -kz, 1, kz * Y, 0, 0, 0, 1);
     } }
-  b.g.position.copy(e.pos);
+  { const d = e.pos.y - (b.y ?? e.pos.y); b.y = e.pos.y; b.lift = e.alive && e.ground && Math.abs(d) > .04 && Math.abs(d) < .6 ? (b.lift || 0) - d : b.lift || 0; b.lift *= Math.exp(-dt * 13); } b.g.position.copy(e.pos); b.g.position.y += b.lift; // escalones sin saltos
   if (!e.alive) { const k = Math.min(1, e.deadT * 2.6); b.g.rotation.set(0, e.yaw, 0); b.g.rotateX(-k * k * 1.5 * e.fall); b.g.position.y = e.pos.y + k * .18; if (e.pos.y > 0 && !blocked(e.pos.x, e.pos.y - .1, e.pos.z, 1)) e.pos.y = Math.max(0, e.pos.y - dt * 6); return; }
   b.g.rotation.set(0, e.yaw, 0);
-  const sp = Math.hypot(e.vel.x, e.vel.z), sw = Math.sin(e.stride / 2.1 * Math.PI) * Math.min(1, sp / 3); e.foot = e.foot || 1; if (e.stride < e.lastS) e.foot *= -1; e.lastS = e.stride;
+  const sn = Math.sin(e.yaw), cs = Math.cos(e.yaw), n = near(9, dt), to = (k, v, f = n) => b[k] = (b[k] || 0) + (v - (b[k] || 0)) * f, sp = to('sp', Math.hypot(e.vel.x, e.vel.z)), sw = Math.sin(e.stride / 2.1 * Math.PI) * Math.min(1, sp / 3); // todo llega poco a poco a su sitio: arrancar, frenar, ladearse
+  const up = e.prone ? 0 : 1, lx = to('lx', (sn * e.vel.x + cs * e.vel.z) * .011 * up), lz = to('lz', (sn * e.vel.z - cs * e.vel.x) * .009 * up), step = Math.min(1, sp / 4) * up; e.foot = e.foot || 1; if (e.stride < e.lastS) e.foot *= -1; e.lastS = e.stride;
   const dk = (1.6 - e.eye) / .52;
   b.legs.forEach((l, i) => { l.rotation.x = (i ? 1 : -1) * (sw * .7 * e.foot + dk * .75); l.scale.y = 1 - dk * .4; l.position.y = .84 - dk * .36; });
-  b.up.position.y = .82 - dk * .5; b.arms.rotation.x = e.pitch - (e.reload ? .5 : 0) + (e.toss > 0 ? (e.toss > .3 ? (.7 - e.toss) * 4 : e.toss * 5.3) : 0); b.head.rotation.x = e.pitch * .7;
+  b.up.position.y = .82 - dk * .5 - sw * sw * .022 * step; b.up.rotation.set(lx, sw * e.foot * .05 * step, lz + sw * e.foot * .014 * step); b.arms.rotation.x = to('aim', e.pitch, near(22, dt)) - lx - to('rl', e.reload ? .5 : 0) + (e.toss > 0 ? (e.toss > .3 ? (.7 - e.toss) * 4 : e.toss * 5.3) : 0); b.head.rotation.x = b.aim * .7 - lx;
 }
 
 // ---------- Cámara y arma en mano ----------
@@ -2284,7 +2297,9 @@ function view(dt) {
   }
   let fov = 75, spec = null;
   if (!playing && (phase === 'menu' || !me)) { spin += dt * .06; const [ox, oy, oz] = cur.orbit; camera.position.set(Math.sin(spin + 2.6) * ox, oy, Math.cos(spin + 2.6) * oz); camera.lookAt(innerWidth > 900 ? -5 * Math.cos(spin + 2.6) : 0, 1, innerWidth > 900 ? 5 * Math.sin(spin + 2.6) : 0); fov = 60; }
-  else if (me.alive) { camera.position.set(me.pos.x, me.pos.y + me.eye, me.pos.z); camera.rotation.set(clamp(me.pitch + me.punch, -1.55, 1.55), me.yaw + me.punchY, 0); fov = fovNow(); }
+  else if (me.alive) { 
+    { const d = me.pos.y - (vm.y ?? me.pos.y); vm.y = me.pos.y; if (me.ground && Math.abs(d) > .04 && Math.abs(d) < .6 && vm.fall > -4) vm.lift -= d; vm.lift *= Math.exp(-dt * 13); } // los escalones se suben sin saltos
+    camera.position.set(me.pos.x, me.pos.y + me.eye + vm.lift, me.pos.z); camera.rotation.set(clamp(me.pitch + me.punch, -1.55, 1.55), me.yaw + me.punchY, 0); fov = fovNow(); }
   else {
     spec = me.deadT > 2 ? ents.find(e => e.alive && e.team === 0) : null; const f = spec || me, o = V(f.pos.x, f.pos.y + 1.7, f.pos.z), d = dirFrom(f.yaw, -.25).negate(), t = Math.min(3.4, rayWorld(o, d).t - .2);
     camera.position.copy(o).addScaledVector(d, Math.max(.3, t)); camera.rotation.set(-.25, f.yaw, 0);
@@ -2296,18 +2311,25 @@ function view(dt) {
   if (!show) return;
   const w = WEAPONS[me.weapon], g = vm.guns[me.weapon]; for (const k in vm.guns) vm.guns[k].visible = k === me.weapon;
   vm.ads += ((zoom && !w.scope ? 1 : 0) - vm.ads) * Math.min(1, dt * 14); vm.kick *= Math.exp(-dt * 13); vm.swap = Math.max(0, vm.swap - dt * 2.6);
-  vm.sway.x *= Math.exp(-dt * 9); vm.sway.y *= Math.exp(-dt * 9);
-  const sp = Math.hypot(me.vel.x, me.vel.z) * (me.ground ? 1 : .15), t = now * 9, bob = Math.min(1, sp / 5) * (1 - vm.ads * .85), a = vm.ads;
+  vm.sway.x *= Math.exp(-dt * 9); vm.sway.y *= Math.exp(-dt * 9); vm.lag.lerp(vm.sway, near(20, dt)); // el arma llega un pelo después que la vista
+  vm.sp += (Math.hypot(me.vel.x, me.vel.z) * (me.ground ? 1 : .15) - vm.sp) * near(9, dt); vm.ph += dt * (.6 + vm.sp * 1.55); vm.tilt += (clamp((me.vel.x * Math.cos(me.yaw) - me.vel.z * Math.sin(me.yaw)) / 5.4, -1, 1) - vm.tilt) * near(8, dt); // pasos, y ladeo al ir de costado
+  if (me.ground && vm.fall < -4) vm.dipV -= Math.min(.5, -vm.fall * .045); vm.fall = me.ground ? 0 : me.vel.y; { const n = Math.ceil(dt / .012) || 1, h = dt / n; for (let i = 0; i < n; i++) { vm.dipV += (-vm.dip * 210 - vm.dipV * 21) * h; vm.dip += vm.dipV * h; } } // al caer, el arma baja y se recupera
+  const sp = vm.sp, t = vm.ph, air = Math.sin(now * 1.7) * .0016 * (1 - vm.ads * .8), lift = soft(vm.swap), bob = Math.min(1, sp / 5) * (1 - vm.ads * .85), a = vm.ads;
   const H = sightOf(me.weapon), [hy, hz] = H ? H[me.weapon] : [w.sight, 0], still = H ? 1 - a * .95 : 1, x = w.hold[0] * (1 - a), y = w.hold[1] * (1 - a) - hy * a;
   let rl = 0, mg = 0; if (me.reload) { const q = 1 - me.reload / w.reload; rl = Math.sin(Math.min(1, q * 4) * 1.57) * Math.min(1, (1 - q) * 6); mg = q > .12 && q < .7 ? Math.sin((q - .12) / .58 * Math.PI) : 0; }
   if (w.shell) { vm.load = (vm.load || 0) + ((me.reload ? 1 : 0) - (vm.load || 0)) * Math.min(1, dt * 9); rl = vm.load * .8; mg = me.reload ? Math.max(0, 1 - (1 - me.reload / w.reload) * 1.6) : 0; } // se queda ladeada mientras entran los cartuchos
-  vm.root.position.set(x + (Math.cos(t / 2) * .012 * bob + vm.sway.x) * still, y + (vm.sway.y - Math.abs(Math.sin(t / 2)) * .014 * bob) * still - vm.swap * .28 - rl * .05, (H ? w.hold[2] * (1 - a) - (H.eye + hz) * a : w.hold[2] - a * .1) + vm.kick * (w.scope ? .1 : H ? .045 - a * (H.fov ? .0425 : .037) : .045));
+  vm.root.position.set(x + (Math.cos(t / 2) * .012 * bob + vm.lag.x) * still, y + (vm.lag.y + vm.dip + air - (.5 - .5 * Math.cos(t)) * .014 * bob) * still - lift * .28 - rl * .05, (H ? w.hold[2] * (1 - a) - (H.eye + hz) * a : w.hold[2] - a * .1) + vm.kick * (w.scope ? .1 : H ? .045 - a * (H.fov ? .0425 : .037) : .045));
   if (H) { const o = g.userData.optics.acog, on = H === SIGHTS.acog && a > .55; o.lens.visible = o.dot.visible = on; o.glass.visible = !on; }
-  vm.root.rotation.set(vm.kick * (w.scope ? .12 : H ? .035 - a * .025 : .035) + rl * .45 - vm.swap * .7, .04 * (1 - a), rl * -.5);
-  if (w.knife) { // dos tajos que se alternan; al sacarlo, la mariposa se abre girando y el karambit da una vuelta sobre la argolla
-    vm.cut += dt; vm.draw += dt; const q = Math.min(1, vm.cut / .34), s = Math.sin(Math.PI * q ** .55), R = vm.root, k = q < 1 ? 0 : Math.max(0, 1 - vm.draw / .62); R.rotation.x += -.12; R.rotation.y += .22;
-    if (vm.dir > 0) { R.position.x -= s * .19; R.position.y += s * .035; R.position.z -= s * .08; R.rotation.z += s * .95; R.rotation.y += s * .25; } else { R.position.x -= s * .07; R.position.y += s * .07; R.position.z -= s * .15; R.rotation.z -= s * .75; R.rotation.x -= s * .55; }
-    g.userData.spin(k * k * (3 - 2 * k)); return;
+  vm.root.rotation.set(vm.kick * (w.scope ? .12 : H ? .035 - a * .025 : .035) + rl * .45 - lift * .7 + vm.dip * 1.2 * still, .04 * (1 - a) + vm.lag.x * .5 * still, rl * -.5 - vm.tilt * .035 * (1 - a * .9));
+  if (w.knife) { // tajos que se alternan; al sacarlo, la mariposa se abre girando y el karambit da una vuelta. Cada diez segundos, un truco
+    const u = g.userData, R = vm.root, P = vm.pose, K = SWINGS[vm.dir > 0 ? 0 : 1], kar = me.weapon === 'karambit'; vm.cut += dt; vm.draw += dt; vm.idle += dt;
+    if (vm.idle >= EVERY && vm.cut > .5 && vm.trick < 0) { vm.trick = 0; vm.idle = 0; vm.flair ^= 1; sound('flick'); } else if (vm.trick >= 0 && (vm.trick += dt) >= TRICK) vm.trick = -1;
+    const q = vm.trick < 0 ? 0 : vm.trick / TRICK, e = soft(q / .17) * soft((1 - q) / .2), m = soft((q - .13) / .72), T = Math.PI * 2, roll = Math.sin(m * T) * e;
+    for (let i = 0; i < 6; i++) P[i] += (swingAt(K, vm.cut, i + 1) + e * [-.055, kar ? .095 : .05, -.02, .1, -.2, kar ? .1 : -.12][i] + roll * [.012, .01, 0, .06, .12, kar ? .22 : .34][i] - P[i]) * near(34, dt);
+    R.position.x += P[0]; R.position.y += P[1]; R.position.z += P[2]; R.rotation.x += P[3] - .12; R.rotation.y += P[4] + .22; R.rotation.z += P[5];
+    const k = vm.cut < .45 ? 0 : soft(1 - vm.draw / .62), twice = (1 - Math.cos(m * T * 2)) / 2, once = (1 - Math.cos(m * T)) / 2;
+    if (kar) { u.slide(Math.max(e, soft(k * 3))); u.spin(k + (vm.flair ? m * 3 : once * 2)); } else u.spin(k + (vm.flair ? twice : once) * .9, vm.flair ? m * 2 : m * 4); // dos trucos por cuchillo, alternados
+    return;
   }
   g.userData.mag.position.set(0, -mg * (w.shell ? .14 : .3), mg * .06); if (w.shell) g.userData.mag.visible = mg > 0;
   if (g.userData.pump) { const q = w.rate - (me.next - now); g.userData.pump.position.z = q > .2 && q < .62 && !vm.swap ? Math.sin((q - .2) / .42 * Math.PI) * .1 : 0; } // bombeo
