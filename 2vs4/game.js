@@ -35,6 +35,7 @@ const isTouch = matchMedia('(pointer:coarse)').matches;
 const cfg = { diff: 1, sens: 1, vol: .7 };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('cuatro-vientos') || '{}')); } catch {}
 if (cfg.role !== 0) cfg.role = 1; // especialidad del compañero: 0 francotirador, 1 fusilero
+if (typeof cfg.cycle !== 'boolean') cfg.cycle = true; // alterna día y noche; si no, siempre de día
 if (typeof cfg.auto !== 'boolean') cfg.auto = true; // al disparar se apunta solo
 cfg.carry = { ak: true, sniper: true, shotgun: true, karambit: true, ...cfg.carry }; if (!cfg.optic) cfg.optic = { ak: cfg.holo?.ak === false ? '' : 'holo', shotgun: cfg.holo?.shotgun === false ? '' : 'holo' }; delete cfg.holo; // equipo de J1
 let kit = []; const pack = () => { kit = ORDER.filter(id => cfg.carry[id]); if (!kit.length) kit = ['ak']; }; pack();
@@ -1064,7 +1065,7 @@ function setNight(on) {
   aimSpikes();
   MAPS.brasil?.photo.set(on); for (const k in MAPS) if (MAPS[k].night) MAPS[k].night.visible = on; for (const s of night.slots) { s.l.visible = on && cur.lamps.length > 0; s.l.intensity = 0; s.lamp = null; s.k = 0; } dirty = 2;
 }
-const turnNight = () => { night.next = !night.next; setNight(!night.next); }; // día, noche, día, noche… next: si toca noche en la próxima ronda
+const turnNight = () => { night.next = cfg.cycle && !night.next; setNight(cfg.cycle && !night.next); }; // día, noche, día, noche… next: si toca noche en la próxima ronda
 function moveNight(dt) {
   if (!night.on || !cur.lamps.length) return; const c = camera.position, far = q => Math.hypot(q.x - c.x, q.z - c.z, cur.tall ? (q.y - c.y) * 1.5 : 0), near = [...cur.lamps].sort((a, b) => far(a) - far(b)).slice(0, NEAR);
   for (const s of night.slots) { // cambian de lámpara apagándose y encendiéndose poco a poco
@@ -1860,7 +1861,7 @@ function newRound() {
   }
   nade.on = nade.m.visible = false; intel[0] = intel[1] = null; newSquad(); turnNight();
   zoom = 0; vm.swap = 1; input.trigger = false; input.crouch = 0; input.hold = -1; lowBtn();
-  phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, night.on ? 'De noche. Prepárate' : 'De día. Prepárate'); board(false);
+  phase = 'ready'; phaseT = 2.5; say(`Ronda ${score[0] + score[1] + 1}`, night.on ? 'De noche. Prepárate' : cfg.cycle ? 'De día. Prepárate' : 'Prepárate'); board(false);
 }
 function endRound(w, why) {
   phase = 'over'; phaseT = 4;
@@ -2557,6 +2558,8 @@ let ally3d = null;
 seg('role', () => cfg.role, i => { // en plena partida cambia de arma al momento
   cfg.role = i; const e = me && ents.find(e => e.main); if (e) { e.main = ROLES[i].gun; if (e.alive) { e.weapon = e.main; e.reload = 0; giveGun(e); } } drawAlly();
 });
+const drawCycle = () => { $('cycle').setAttribute('aria-pressed', cfg.cycle); $('cycleText').textContent = cfg.cycle ? 'Día y noche' : 'Solo día'; };
+$('cycle').onclick = () => { cfg.cycle = !cfg.cycle; save(); drawCycle(); }; drawCycle();
 // ---------- Personalizar: qué armas lleva J1 y si usan mira holográfica ----------
 const OPTICS = ['', 'holo', 'acog'], shots = []; let shooting = false;
 function shootKit() { // fotos de las armas para las fichas, una por cuadro; el modelo se tira al terminar
