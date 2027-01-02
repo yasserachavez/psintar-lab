@@ -846,12 +846,10 @@ const skullTex = tex(512, (g, s) => {
 });
 const skullMat = surf({ map: skullTex }, { d: [3, .15, .2, .1], rough: .6 });
 const scarfMat = surf({ map: scarfTex }, { d: [3, .35, .3, .4], bump: 1.5, rough: 1 });
-function rose(r) { // emblema del juego: rosa de los vientos de cuatro puntas
-  const q = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = i % 2 ? r * .3 : r; q[i ? 'lineTo' : 'moveTo'](Math.sin(a) * d, Math.cos(a) * d); } return new THREE.ShapeGeometry(q);
-}
-function soldier(team, chief = false, skull = false) { // chief: jefe con explosivos; skull: el compañero, con máscara
+const redEye = new THREE.MeshBasicMaterial({ color: 0xff1408, toneMapped: false });
+function soldier(team, chief = false, skull = false) { // chief: el jefe, de ojos rojos; skull: el compañero, con máscara
   const tone = SKIN[team], g = new THREE.Group(), ally = !team, skin = flat(tone);
-  const cloth = flat(ally ? HOODIE : 0x656b45), pants = flat(ally ? 0x25252b : 0x585d3d), gear = flat(0x3b402c), blue = flat(0x1f55c4), white = flat(0xf4f4f6);
+  const cloth = flat(ally ? HOODIE : 0x5c5947), pants = flat(ally ? 0x25252b : 0x524f3f), gear = flat(0x474436), strap = flat(0x2c2a22), glove = flat(0x77694a), boot = flat(0x4b3a29), white = flat(0xf4f4f6);
   const box = (m, w, h, d, x, y, z, p) => mesh(boxG(w, h, d), m, x, y, z, p);
   const tube = (m, a, b, h, y, p, sz = .75) => { const q = mesh(new THREE.CylinderGeometry(a, b, h, 14), m, 0, y, 0, p); q.scale.z = sz; return q; };
   // Cuerpo de revolución con pliegues de tela. pts: [radio, altura] de abajo arriba
@@ -865,21 +863,16 @@ function soldier(team, chief = false, skull = false) { // chief: jefe con explos
   const up = new THREE.Group(); up.position.y = .82; g.add(up);
   mesh(lathe(TORSO, .68, .022), cloth, 0, 0, 0, up);
   const head = new THREE.Group(); head.position.y = .76; up.add(head);
-  const scarfH = new THREE.Group(), scarfB = new THREE.Group(), maskG = new THREE.Group();
+  const scarfH = new THREE.Group(), scarfB = new THREE.Group(), maskG = new THREE.Group(), glow = new THREE.Group();
   const ball = (m, a, x, y, z, p, sx = 1, sy = 1, sz = 1) => { const q = mesh(new THREE.SphereGeometry(a, a < .03 ? 8 : 12, a < .03 ? 6 : 9), m, x, y, z, p); q.scale.set(sx, sy, sz); return q; };
   const eyes = (z = -.14) => { const iris = flat(0x2a1a10, { roughness: .1 }), eye = flat(0xe9e4dc, { roughness: .15 }), lid = flat(new THREE.Color(tone).multiplyScalar(.82)), hair = flat(0x1d1512, { roughness: 1 });
     for (const s of [-1, 1]) { ball(eye, .0175, s * .05, .03, z, head); ball(iris, .0095, s * .05, .029, z - .0105, head); ball(lid, .0195, s * .05, .0385, z + .0015, head, 1.12, .72, 1); const b = box(hair, .05, .011, .014, s * .052, .06, z - .008, head); b.rotation.set(-.2, s * .3, s * -.1); } };
-  const face = () => { // mandíbula, nariz, labios y orejas
-    const lip = flat(new THREE.Color(tone).multiply(new THREE.Color(0xd99a8c))); ball(skin, .118, 0, -.07, -.03, head, .95, .88, .98); ball(skin, .03, 0, -.14, -.115, head, 1.25, .8, .8);
-    ball(skin, .017, 0, .018, -.158, head, .8, 1.9, .9); ball(skin, .019, 0, -.012, -.17, head, 1, .85, 1); for (const s of [-1, 1]) { ball(skin, .012, s * .015, -.016, -.16, head); ball(skin, .032, s * .147, .005, .005, head, .4, 1, .7); ball(skin, .04, s * .068, -.02, -.118, head, 1, .8, .7); }
-    ball(lip, .024, 0, -.063, -.139, head, 1.15, .28, .6); ball(lip, .022, 0, -.076, -.136, head, 1.05, .34, .6);
-  };
-  const helmet = () => { // casco táctico negro: concha con orejeras, rieles, montura frontal y correas
-    const shell = flat(0x222226), rail = flat(0x121214), felt = flat(0x34343a), HY = .055;
+  const helmet = (c1 = 0x222226, c2 = 0x121214, c3 = 0x34343a) => { // casco táctico: concha con orejeras, rieles, montura frontal y correas
+    const shell = flat(c1), rail = flat(c2), felt = flat(c3), HY = .055;
     const dome = mesh(new THREE.SphereGeometry(.188, 20, 10, 0, 6.3, 0, 1.6), shell, 0, HY, .008, head); dome.scale.set(.98, 1, 1.06);
     const rim = mesh(new THREE.CylinderGeometry(.187, .194, .03, 20), shell, 0, HY - .005, .008, head); rim.scale.z = 1.06;
     const brim = box(shell, .22, .014, .05, 0, HY + .002, -.19, head); brim.rotation.x = -.22;
-    const nape = mesh(new THREE.CylinderGeometry(.186, .176, .085, 14, 1, true, -1.25, 2.5), new THREE.MeshStandardMaterial({ color: 0x222226, side: THREE.DoubleSide }), 0, HY - .05, .012, head); nape.scale.z = 1.05;
+    const nape = mesh(new THREE.CylinderGeometry(.186, .176, .085, 14, 1, true, -1.25, 2.5), new THREE.MeshStandardMaterial({ color: c1, side: THREE.DoubleSide }), 0, HY - .05, .012, head); nape.scale.z = 1.05;
     box(rail, .062, .075, .03, 0, HY + .075, -.182, head).rotation.x = .42; box(felt, .034, .045, .034, 0, HY + .075, -.186, head).rotation.x = .42; // montura
     for (const s of [-1, 1]) {
       const ear = box(shell, .022, .085, .13, s * .172, HY - .045, .035, head); ear.rotation.z = s * .06; box(felt, .006, .035, .07, s * .186, HY - .04, .035, head);
@@ -919,47 +912,43 @@ function soldier(team, chief = false, skull = false) { // chief: jefe con explos
     const drape = mesh(new THREE.ConeGeometry(.2, .3, 4, 1), M.white, 0, .41, -.12, scarfB); drape.rotation.set(Math.PI, 0, 0); drape.scale.z = .5;
     }
   } else {
-    // Uniforme militar: chaleco con franjas azules y blancas, bolsillos, casco
-    tube(gear, .245, .29, .42, .27, up); tube(pants, .28, .28, .05, .0, up);
-    for (const [y, m] of [[.2, blue], [.245, white], [.29, blue]]) tube(m, .287 - y * .03, .29 - y * .03, .045, y, up);
-    if (!chief) for (const x of [-.15, 0, .15]) box(gear, .11, .11, .06, x, .1, -.215, up);
-    else { // El jefe: chaleco cargado de explosivos por delante, a los costados y en la mochila
-      const red = flat(0xd0261c), tape = flat(0x17171a), clay = flat(0xd9c48f), brass = flat(0xc9a13c), wire = [0xf2c21a, 0xf4f4f6, 0x2a78e0].map(c => flat(c)), olive = flat(0x4d5a2c);
-      const stick = (x, y, z, ry = 0) => { const q = mesh(new THREE.CylinderGeometry(.029, .029, .2, 10), red, x, y, z, up); q.rotation.y = ry; mesh(new THREE.CylinderGeometry(.03, .03, .022, 10), tape, x, y + .045, z, up); mesh(new THREE.CylinderGeometry(.03, .03, .022, 10), tape, x, y - .055, z, up); mesh(new THREE.CylinderGeometry(.01, .01, .035, 6), brass, x, y + .115, z, up); };
-      for (let i = 0; i < 9; i++) { const a = (i - 4) * .34; if (i !== 4) stick(Math.sin(a) * .315, .13, -Math.cos(a) * .25); }
-      box(clay, .1, .15, .05, 0, .13, -.245, up); box(tape, .106, .02, .056, 0, .17, -.245, up); box(tape, .106, .02, .056, 0, .09, -.245, up); box(tape, .06, .04, .02, 0, .13, -.275, up); box(red, .016, .016, .012, .014, .13, -.288, up); // carga con detonador
-      wire.forEach((m, i) => { for (const s of [-1, 1]) { const c = new THREE.CatmullRomCurve3([V(s * .02, .15 + i * .012, -.28), V(s * .09, .265 + i * .022, -.275), V(s * .2, .25 + i * .015, -.225), V(s * .28, .235, -.12)]); mesh(new THREE.TubeGeometry(c, 10, .0065, 5), m, 0, 0, 0, up); } });
-      for (const s of [-1, 1]) { const q = mesh(new THREE.SphereGeometry(.045, 10, 8), olive, s * .165, .41, -.185, up); q.scale.y = 1.3; box(brass, .02, .03, .02, s * .165, .475, -.185, up); box(tape, .012, .07, .02, s * .19, .45, -.195, up); } // granadas en los tirantes
-      for (let i = 0; i < 4; i++) { const q = mesh(new THREE.CylinderGeometry(.034, .034, .3, 10), red, (i - 1.5) * .07, .35, .325, up); mesh(new THREE.CylinderGeometry(.011, .011, .04, 6), brass, q.position.x, .52, .325, up); } box(tape, .3, .035, .075, 0, .42, .325, up); box(tape, .3, .035, .075, 0, .28, .325, up);
-    }
-    for (const s of [-1, 1]) box(gear, .07, .06, .3, s * .15, .5, 0, up);
-    const disc = mesh(new THREE.CircleGeometry(.075, 20), blue, 0, .395, -.196, up); disc.rotation.y = Math.PI;
-    const mark = mesh(rose(.066), white, 0, .395, -.2, up); mark.rotation.y = Math.PI;
-    box(gear, .3, .3, .12, 0, .34, .23, up); box(white, .3, .04, .124, 0, .36, .232, up); box(blue, .3, .04, .124, 0, .4, .232, up); box(blue, .3, .04, .124, 0, .32, .232, up);
-    mesh(new THREE.SphereGeometry(.15, 16, 12), skin, 0, -.01, -.015, head); eyes(); face();
-    mesh(new THREE.SphereGeometry(.185, 18, 8, 0, 6.3, 0, 1.6), cloth, 0, .04, .01, head);
-    const rim = mesh(new THREE.CylinderGeometry(.188, .2, .035, 18), gear, 0, .05, .005, head); rim.scale.z = 1.05;
-    for (const s of [-1, 1]) box(M.dark, .012, .15, .025, s * .145, -.05, -.02, head); box(M.dark, .12, .02, .03, 0, -.14, -.1, head);
-    tube(skin, .08, .09, .1, -.17, head, 1);
+    // Fuerzas especiales: portaplacas con cintas y cargadores, radio, correa del arma, mochila, pasamontañas y casco con rieles
+    const blk = flat(0x1b1b1a), hoodM = flat(0x2b2c25), mag = flat(0x202022), metal = flat(0x6a6a60, { metalness: .5, roughness: .5 }), sling = flat(0x55574f);
+    tube(gear, .262, .272, .2, .2, up, .72); tube(pants, .274, .25, .09, -.025, up, .74); tube(strap, .279, .279, .045, .04, up, .74); box(metal, .05, .035, .012, 0, .04, -.209, up); // faja y cinturón
+    const plate = (z, k) => { box(gear, .34, .36, .06, 0, .3, z, up); for (let i = 0; i < 5; i++) box(strap, .342, .012, .008, 0, .46 - i * .055, z + k * .032, up); };
+    plate(-.185, -1); plate(.18, 1);
+    for (const s of [-1, 1]) { box(gear, .065, .035, .36, s * .135, .505, 0, up).rotation.z = s * -.12; box(strap, .03, .012, .34, s * .135, .526, 0, up).rotation.z = s * -.12; } // tirantes
+    for (const x of [-.115, 0, .115]) { box(gear, .098, .15, .05, x, .165, -.232, up); box(mag, .07, .05, .028, x, .255, -.23, up); box(strap, .03, .09, .008, x, .18, -.26, up); } // cargadores
+    box(gear, .1, .09, .045, .095, .385, -.232, up); box(strap, .102, .03, .047, .095, .415, -.233, up); // bolsa del pecho
+    box(blk, .06, .12, .04, -.115, .39, -.235, up); mesh(new THREE.CylinderGeometry(.005, .007, .26, 6), blk, -.135, .57, -.225, up).rotation.z = .12; mesh(new THREE.CylinderGeometry(.011, .011, .02, 8), metal, -.1, .46, -.235, up); // radio con antena
+    for (const s of [-1, 1]) { box(gear, .05, .14, .13, s * .285, .08, .02, up); box(strap, .054, .03, .134, s * .286, .125, .02, up); }
+    { const a = V(.12, .475, -.125), b = V(-.19, .12, -.175), q = box(sling, .042, a.distanceTo(b), .012, 0, 0, 0, up); q.position.copy(a).add(b).multiplyScalar(.5); q.position.z -= .1; q.rotation.z = Math.atan2(b.x - a.x, a.y - b.y) * -1; } // correa cruzada
+    box(gear, .33, .4, .15, 0, .32, .285, up); box(cloth, .25, .2, .06, 0, .24, .385, up); box(strap, .34, .02, .155, 0, .44, .287, up); box(strap, .255, .02, .066, 0, .3, .386, up); // mochila
+    for (const s of [-1, 1]) { box(gear, .07, .22, .11, s * .19, .25, .28, up); box(strap, .022, .41, .012, s * .09, .32, .364, up); } const roll = mesh(new THREE.CylinderGeometry(.055, .055, .34, 12), cloth, 0, .56, .28, up); roll.rotation.z = Math.PI / 2;
+    mesh(new THREE.SphereGeometry(.152, 18, 14), hoodM, 0, -.02, -.01, head).scale.y = 1.12; tube(hoodM, .1, .15, .17, -.2, head, .95); ball(hoodM, .05, 0, -.03, -.13, head, 1, 1, .8); // pasamontañas: solo se ven los ojos
+    if (chief) { box(blk, .2, .07, .05, 0, .032, -.135, head); for (const s of [-1, 1]) { const q = ball(redEye, .021, s * .05, .032, -.158, glow, 1.45, .8, .6); q.rotation.z = s * .22; } head.add(glow); } // los ojos del jefe brillan en rojo
+    else { box(skin, .19, .062, .05, 0, .032, -.132, head); eyes(-.15); ball(skin, .016, 0, .012, -.16, head, .8, 1.5, .9); }
+    helmet(0x575443, 0x29271f, 0x6b6753);
+    for (const s of [-1, 1]) { const p = box(pants, .075, .012, .13, s * .075, .225, .0, head); p.rotation.z = s * -.42; ball(blk, .05, s * .168, -.03, .012, head, .5, 1.05, .95); } box(pants, .05, .012, .2, 0, .246, .03, head); box(blk, .1, .05, .035, 0, .1, .2, head); // parches del forro, auriculares y batería
   }
   const arms = new THREE.Group(); arms.position.set(0, .45, 0); up.add(arms);
   const limb = (x, tx, ty, tz) => {
     const A = V(x * .9, -.045, 0), B = V(tx, ty, tz), E = x > 0 ? V(.3, -.25, -.09) : V(-.235, -.18, -.28); // hombro, mano y codo
     const hand = m => { ball(m, .05, tx, ty, tz - .01, arms, .85, .95, 1.1); for (let i = 0; i < 4; i++) { const q = box(m, .02, .055, .0185, tx - .043, ty + .018, tz - .05 + i * .021, arms); q.rotation.z = -.25; } const t = box(m, .019, .05, .022, tx + .04, ty + .02, tz - .012, arms); t.rotation.set(.5, 0, .3); };
     mesh(seg(A, E, .076, .064, .05), cloth, 0, 0, 0, arms); mesh(seg(E, B.clone().lerp(E, .14), .064, .046, .05), cloth, 0, 0, 0, arms);
-    if (!ally) { const up1 = V(0, 1, 0), d = E.clone().sub(A).normalize(); [blue, white, blue].forEach((c, i) => { const q = mesh(new THREE.CylinderGeometry(.077, .077, .035, 14), c, 0, 0, 0, arms); q.position.copy(A).lerp(E, .42 + i * .035 / A.distanceTo(E)); q.quaternion.setFromUnitVectors(up1, d); }); }
-    hand(ally ? skin : M.dark);
+    if (!ally) { const d = E.clone().sub(A).normalize(), q = mesh(new THREE.CylinderGeometry(.078, .077, .075, 14), gear, 0, 0, 0, arms); q.position.copy(A).lerp(E, .5); q.quaternion.setFromUnitVectors(V(0, 1, 0), d); } // parche liso en la manga
+    hand(ally ? skin : glove);
   };
   limb(.24, .1, -.08, -.32); limb(-.24, .03, -.04, -.58);
   const legs = [-1, 1].map(s => {
-    const l = new THREE.Group(); l.position.set(s * .11, .84, 0); g.add(l); mesh(lathe([[.062, -.74], [.076, -.69], [.07, -.62], [.083, -.5], [.079, -.41], [.086, -.36], [.1, -.2], [.112, -.05], [.1, .03], [.001, .07]], 1, .04), pants, 0, 0, 0, l); { const c = ally ? white : M.dark; ball(c, .07, 0, -.772, -.095, l, .93, .72, 1.5); ball(c, .066, 0, -.755, .035, l, .94, 1, .95); ball(c, .062, 0, -.72, -.025, l, .95, .8, 1.3); } // pierna con rodilla y pantorrilla, y pie
+    const l = new THREE.Group(); l.position.set(s * .11, .84, 0); g.add(l); mesh(lathe([[.062, -.74], [.076, -.69], [.07, -.62], [.083, -.5], [.079, -.41], [.086, -.36], [.1, -.2], [.112, -.05], [.1, .03], [.001, .07]], 1, .04), pants, 0, 0, 0, l); { const c = ally ? white : boot; ball(c, .07, 0, -.772, -.095, l, .93, .72, 1.5); ball(c, .066, 0, -.755, .035, l, .94, 1, .95); ball(c, .062, 0, -.72, -.025, l, .95, .8, 1.3); if (!ally && s > 0) { box(strap, .05, .17, .11, .1, -.17, 0, l); box(M.dark, .035, .07, .06, .112, -.07, .02, l); tube(strap, .111, .106, .022, -.2, l, 1); } } // pistolera; pierna con rodilla y pantorrilla, y pie
     if (ally) { box(flat(0xc4c4cc), .118, .028, .25, 0, -.825, -.05, l); box(flat(0xc4c4cc), .07, .012, .1, 0, -.712, -.09, l); } // tenis
-    else { mesh(new THREE.CylinderGeometry(.084, .08, .17, 14), M.dark, 0, -.66, 0, l); box(M.dark, .118, .03, .25, 0, -.825, -.055, l); box(gear, .13, .1, .04, 0, -.4, -.09, l); } // botas y rodillera
+    else { mesh(new THREE.CylinderGeometry(.084, .08, .17, 14), boot, 0, -.66, 0, l); box(M.dark, .118, .03, .25, 0, -.825, -.055, l); box(strap, .12, .12, .05, 0, -.4, -.078, l); box(gear, .09, .085, .03, 0, -.4, -.105, l); for (const y of [-.35, -.45]) tube(strap, .09, .09, .018, y, l, 1); } // botas y rodillera
     return l;
   });
   head.scale.setScalar(.89);
   if (skull) bake(maskG, [], skullMat); else if (ally) { bake(scarfH, [], scarfMat); bake(scarfB, [], scarfMat); }
-  bake(head, [scarfH, maskG]); bake(arms); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB]);
+  if (chief) bake(glow, [], redEye); bake(head, [scarfH, maskG, glow]); bake(arms); legs.forEach(l => bake(l)); bake(up, [head, arms, scarfB]);
   const gun = new THREE.Mesh(botGun('ak'), gunMat); gun.position.set(.09, -.02, -.32); gun.scale.setScalar(1.15); arms.add(gun);
   for (const o of [head, arms, ...legs, up]) for (const k of o.children) if (k.isMesh && k.material === painted) { trim(k.geometry); k.onBeforeRender = trimmed; } gun.onBeforeRender = trimmed;
   const shade = new THREE.Group(), blob = new THREE.Mesh(shadeGeo, shadeMat), flatten = new THREE.Matrix4(), dark = castMat.clone(), cast = []; shade.add(blob); scene.add(g); scene.add(shade);
