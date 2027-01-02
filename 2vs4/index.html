@@ -56,16 +56,24 @@ table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;text-align:right
 .map img{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#e6e6e6}
 .map span{position:absolute;left:0;bottom:0;padding:5px 14px 6px;background:#000}.map:hover span{background:#fff;color:#000}.map b{font-size:22px;line-height:1.1}
 #setup{background:#fff;min-height:100%;width:min(520px,100%);display:flex;padding:20px clamp(18px,4vw,56px)}
-#card{margin:auto 0;width:100%}
-#card h1{font-size:clamp(40px,6vw,68px);font-weight:700}
-#card p{margin:10px 0 16px;max-width:44ch}
+#card,#kit{margin:auto 0;width:100%}
+#card h1,#kit h1{font-size:clamp(40px,6vw,68px);font-weight:700}
+#card p,#kit p{margin:10px 0 16px;max-width:44ch}
 fieldset{border:0;padding:0;margin:0 0 14px}legend,label{font-weight:600;font-size:15px;padding:0}
 .seg{display:flex;gap:4px;margin-top:4px}.seg button{flex:1;padding:0 8px}
 button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:2px;min-height:44px;padding:0 16px}
-#card button{background:#ececec}#card button:hover{background:#dcdcdc}
+#card button,#kit button{background:#ececec}#card button:hover,#kit button:hover{background:#dcdcdc}
 #menu :focus-visible{outline:2px solid #000;outline-offset:2px}
 #card .seg button[aria-pressed=true]{background:#000;color:#fff;font-weight:700}
-#card #play{background:#000;color:#fff;font-weight:700;font-size:20px;min-height:52px;padding:0 34px}#card #play:hover{background:#2b2b2b}
+#card #play,#kit #kitBack{background:#000;color:#fff;font-weight:700;font-size:20px;min-height:52px;padding:0 34px}#card #play:hover,#kit #kitBack:hover{background:#2b2b2b}
+/* Personalizar: una ficha por arma; las que lleva van con marco negro y palomita */
+#tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px;margin-bottom:18px}
+#kit .tile{position:relative;display:block;width:100%;padding:0;background:#e9e9e9;overflow:hidden;box-shadow:inset 0 0 0 1px #cfcfcf}
+.tile canvas{display:block;width:100%;height:auto;aspect-ratio:9/5;opacity:.4}.tile b{display:block;padding:5px 8px 6px;text-align:left;font-size:15px;line-height:1.2;color:#5c5c5c}
+#kit .tile[aria-pressed=true]{box-shadow:0 0 0 3px #000}.tile[aria-pressed=true] canvas{opacity:1}.tile[aria-pressed=true] b{background:#000;color:#fff}
+.tile[aria-pressed=true]::after{content:"";position:absolute;right:12px;bottom:11px;width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+#kit .holo{display:flex;align-items:center;gap:8px;width:100%;margin-top:5px;padding:0;gap:6px;background:none;font-size:13px;font-weight:600}
+.holo i{flex:none;position:relative;width:34px;height:20px;border-radius:10px;background:#8a8a8a}.holo i::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff}.holo[aria-checked=true] i{background:#000}.holo[aria-checked=true] i::after{left:17px}
 #ally{display:flex;gap:14px;align-items:center;margin:0 0 14px}#face{width:132px;height:132px;flex:none;border-radius:2px;background:#d9d9d9}#ally>div:last-child{flex:1}#ally h2{font-size:18px;margin:0 0 8px}#card #roleText{margin:6px 0 0;font-size:14px;line-height:1.35}
 #aimOpt{display:flex;gap:14px;align-items:center;flex:1 1 100%}#aimOpt h2{font-size:15px;margin:0}#card #autoText{margin:4px 0 0;font-size:14px;line-height:1.35}#card #auto{flex:none;width:52px;height:52px;padding:0;display:grid;place-items:center;color:#767676}#card #auto[aria-pressed=true]{background:#000;color:#fff}
 .row{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px}.row label{flex:1 1 150px}
@@ -86,7 +94,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
 @media(max-width:700px){#top small,#wname{display:none}#clock{min-width:54px}#top>div,#ammo,#pause{padding:0 8px}#life,#ammo{width:76px;padding:0 8px}#ammo{justify-content:center}#pause{left:92px}#life .num,#top .num,#ammo .num{font-size:15px}}
 @media(max-width:480px){#top{left:150px;transform:none}}
 @media(max-aspect-ratio:105/100){#home{align-items:flex-end;justify-content:center;padding-bottom:28px}#maps{width:min(520px,100%);display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 8px}.map b{font-size:17px}.map span{padding:3px 9px 4px}#maps h2{grid-column:1/-1}.map+.map{margin:0}}
-@media(max-height:420px){#ally{margin-bottom:4px}#ally #face{width:76px;height:76px}#ally h2{font-size:15px;margin:0 0 2px}#card #roleText,#card #autoText{display:none}.row{flex-wrap:nowrap}#aimOpt{flex:0 0 132px;gap:8px}#aimOpt h2{font-size:14px;line-height:1.15}.row label{flex:1 1 90px}#card #auto{width:44px;height:44px}#setup{width:min(560px,100%);padding-block:8px}#card h1{font-size:30px}#card p{margin:3px 0 6px;font-size:14px;line-height:1.3;max-width:none}fieldset,.row{margin-bottom:4px}.go button,#card #play{min-height:44px}#maps{width:min(25vw,calc((100vh - 74px)*.59))}.map+.map{margin-top:8px}.map b{font-size:16px}.map span{padding:3px 9px 4px}}
+@media(max-height:420px){#setup:has(#kit:not([hidden])){width:min(720px,100%)}#tiles{grid-template-columns:repeat(5,1fr);margin-bottom:8px}#kit h1{font-size:30px}#kit p{margin:3px 0 10px;font-size:14px;line-height:1.3;max-width:none}#kit #kitBack{min-height:44px}#ally{margin-bottom:4px}#ally #face{width:76px;height:76px}#ally h2{font-size:15px;margin:0 0 2px}#card #roleText,#card #autoText{display:none}.row{flex-wrap:nowrap}#aimOpt{flex:0 0 132px;gap:8px}#aimOpt h2{font-size:14px;line-height:1.15}.row label{flex:1 1 90px}#card #auto{width:44px;height:44px}#setup{width:min(560px,100%);padding-block:8px}#card h1{font-size:30px}#card p{margin:3px 0 6px;font-size:14px;line-height:1.3;max-width:none}fieldset,.row{margin-bottom:4px}.go button,#card #play{min-height:44px}#maps{width:min(25vw,calc((100vh - 74px)*.59))}.map+.map{margin-top:8px}.map b{font-size:16px}.map span{padding:3px 9px 4px}}
 </style>
 </head>
 <body>
@@ -98,7 +106,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
   <div id="dir"></div>
   <div id="top"><div id="sA"><span class="num" id="nA">0</span><small>Aliados</small></div><div id="clock"><span class="num" id="time">2:00</span><small id="alive"></small></div><div id="sB"><span class="num" id="nB">0</span><small>Enemigos</small></div></div>
   <div id="life"><small>Vida</small><span class="num" id="hp">100</span><div id="bar"><i></i></div></div>
-  <div id="slots"><span>1 AK-47</span><span>2 Barrett .50</span><span>3 M590A1</span></div>
+  <div id="slots"></div>
   <div id="ammo"><small id="wname"></small><span><span class="num" id="mag"></span><small id="res"></small></span></div>
   <div id="msg"><h2></h2><p></p></div>
   <div id="board" hidden></div>
@@ -124,8 +132,13 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:16px 0 0;font
   <fieldset><legend>Dificultad</legend><div class="seg" id="diff"><button>Fácil</button><button>Normal</button><button>Difícil</button></div></fieldset>
   <section id="ally" aria-labelledby="allyName"><canvas id="face" width="300" height="300" role="img" aria-label="Picoporte con máscara de calavera tricolor y casco con visión nocturna"></canvas><div><h2 id="allyName">Tu aliado: Picoporte</h2><div class="seg" id="role" role="group" aria-label="Especialidad"><button>Francotirador</button><button>Fusilero</button></div><p id="roleText"></p></div></section>
   <div class="row"><div id="aimOpt"><button id="auto" aria-labelledby="autoName" aria-describedby="autoText"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="14" cy="14" r="8.5"/><path d="M14 2v7M14 19v7M2 14h7M19 14h7"/><circle cx="14" cy="14" r="1.6" fill="currentColor" stroke="none"/></svg></button><div><h2 id="autoName">Apuntado automático</h2><p id="autoText"></p></div></div><label>Sensibilidad<input type="range" id="sens" min="0.2" max="3" step="0.05"></label><label>Volumen<input type="range" id="vol" min="0" max="1" step="0.05"></label></div>
-  <div class="go"><button id="play">Jugar</button><button id="restart" hidden>Partida nueva</button><button id="back">Volver</button></div>
-  <dl id="keys"><dt>W A S D</dt><dd>moverse</dd><dt>Espacio</dt><dd>saltar</dd><dt>Shift o C</dt><dd>toque: agacharse. Mantener: pecho tierra</dd><dt>Clic izq. / der.</dt><dd id="fireKey"></dd><dt>R</dt><dd>recargar</dd><dt>1 2 3, rueda, Q</dt><dd>cambiar de arma</dd><dt>Tab / Esc</dt><dd>marcador / menú</dd></dl>
+  <div class="go"><button id="play">Jugar</button><button id="restart" hidden>Partida nueva</button><button id="custom">Personalizar</button><button id="back">Volver</button></div>
+  <dl id="keys"><dt>W A S D</dt><dd>moverse</dd><dt>Espacio</dt><dd>saltar</dd><dt>Shift o C</dt><dd>toque: agacharse. Mantener: pecho tierra</dd><dt>Clic izq. / der.</dt><dd id="fireKey"></dd><dt>R</dt><dd>recargar</dd><dt>1 a 5, rueda, Q</dt><dd>cambiar de arma</dd><dt>Tab / Esc</dt><dd>marcador / menú</dd></dl>
+</div><div id="kit" hidden>
+  <h1>Personalizar</h1>
+  <p id="kitText"></p>
+  <div id="tiles"><div><button class="tile" id="tile-ak"><canvas width="360" height="200"></canvas><b>AK-47</b></button><button class="holo" id="holo-ak" role="switch" aria-label="Mira holográfica en la AK-47"><i></i>Holográfica</button></div><div><button class="tile" id="tile-sniper"><canvas width="360" height="200"></canvas><b>Barrett .50</b></button></div><div><button class="tile" id="tile-shotgun"><canvas width="360" height="200"></canvas><b>M590A1</b></button><button class="holo" id="holo-shotgun" role="switch" aria-label="Mira holográfica en la M590A1"><i></i>Holográfica</button></div><div><button class="tile" id="tile-karambit"><canvas width="360" height="200"></canvas><b>Karambit</b></button></div><div><button class="tile" id="tile-butterfly"><canvas width="360" height="200"></canvas><b>Mariposa</b></button></div></div>
+  <div class="go"><button id="kitBack">Listo</button></div>
 </div></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
