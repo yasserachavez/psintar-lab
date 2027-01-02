@@ -11,7 +11,7 @@ const dirFrom = (yaw, pitch) => V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pit
 
 const WEAPONS = {
   ak: { name: 'AK-47', dmg: 33, head: 3.6, rate: .1, mag: 30, res: 90, reload: 2.4, auto: true, spread: .004, move: .05, kick: .017, speed: 5.4, zoom: [52], hold: [.17, -.17, -.42], sight: .105 },
-  sniper: { name: 'Barrett .50', tag: 'Barrett', dmg: 112, head: 3, rate: 1.35, mag: 5, res: 20, reload: 3.1, spread: .075, move: .09, kick: .05, speed: 4.9, zoom: [28, 11], scope: true, hold: [.185, -.215, -.43], sight: .13 },
+  sniper: { name: 'Barrett .50', tag: 'Barrett', dmg: 112, head: 3, rate: 1.35, mag: 5, res: 20, reload: 3.1, spread: .075, move: .09, kick: .05, speed: 4.9, zoom: [23.5, 9.2], scope: true, hold: [.185, -.215, -.43], sight: .13 },
   shotgun: { name: 'M590A1', dmg: 14, pellets: 9, head: 1.5, rate: .85, mag: 8, res: 32, reload: .55, shell: true, spread: .05, move: .02, kick: .06, speed: 5.3, zoom: [60], hold: [.165, -.165, -.4], sight: .0795 }, // escopeta de bombeo: nueve perdigones y se carga de uno en uno
 };
 for (const [id, name] of [['karambit', 'Karambit'], ['butterfly', 'Mariposa']]) WEAPONS[id] = { name, knife: true, dmg: 55, back: 2.6, reach: 2.1, rate: .46, mag: 1, res: 0, auto: true, spread: 0, move: 0, kick: 0, speed: 5.4 * 1.2, zoom: [], hold: [.115, -.108, -.36], sight: 0 }; // cuchillos: 20 % más rápido que con la AK, y por la espalda matan de uno
