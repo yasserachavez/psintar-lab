@@ -1197,7 +1197,7 @@ function newRound() {
     e.main = e.bot && !e.team ? ROLES[cfg.role].gun : null; // el compañero respeta su especialidad
     e.weapon = e.main || (e.bot ? pick(['ak', 'ak', 'ak', 'sniper', 'shotgun']) : kit.includes(me.weapon) ? me.weapon : kit[0]);
     e.ai = { path: [], think: rnd(.2), target: null, react: 0, last: null, lane: pick(cur.lanes), leg: 0, strafe: 1, strafeT: 0, ex: 0, ey: 0, burst: 0, stuck: 0, know: null, cov: null, covT: 0, dest: null, via: [], hop: null, hops: 0, hitT: -9, nerve: rnd(2, 4) };
-    if (e.chief) { e.hp = 250; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // el jefe: 250 de vida y una granada
+    if (e.chief) { e.hp = 200; e.weapon = 'ak'; e.nades = 1; e.toss = 0; } // el jefe: 200 de vida y una granada
     e.body.g.visible = e.bot; e.body.g.rotation.set(0, e.yaw, 0); giveGun(e);
   }
   nade.on = nade.m.visible = false; intel[0] = intel[1] = null; newSquad(); turnNight();
@@ -1688,7 +1688,7 @@ function overlay(dt) {
   hurtA = Math.max(0, hurtA - dt * 1.8); hitA = Math.max(0, hitA - dt * 5); dirA = Math.max(0, dirA - dt * .8);
   fade('hurt', hurtA); fade('hit', hitA); fade('dir', dirA);
   if (dirA) $('dir').style.transform = `rotate(${angle(me.yaw - Math.atan2(me.pos.x - dirSrc.x, me.pos.z - dirSrc.z))}rad)`;
-  const w = WEAPONS[me.weapon], c = $('cross'); c.hidden = !me.alive || (zoom > 0) || w.scope;
+  const w = WEAPONS[me.weapon], c = $('cross'); c.hidden = !me.alive || (zoom > 0) || w.scope || cfg.auto; // con el autoapuntado no hace falta cruceta
   if (!c.hidden) {
     const mv = Math.hypot(me.vel.x, me.vel.z) / 5.4, s = w.spread + w.move * mv * mv + (me.ground ? 0 : .09), g = Math.round(4 + s * innerHeight / (2 * Math.tan(.654)) * (me.prone ? .5 : me.duck ? .7 : 1));
     if (g !== crossG) (crossG = g, [[g, -1, 9, 2], [-g - 9, -1, 9, 2], [-1, g, 2, 9], [-1, -g - 9, 2, 9]].forEach(([x, y, W, H], i) => { c.children[i].style.cssText = `width:${W}px;height:${H}px;transform:translate(${x}px,${y}px)`; }));
