@@ -1092,7 +1092,7 @@ const soft = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, near = (k
 const SWINGS = [[[0, 0, 0, 0, 0, 0, 0], [.05, .03, .012, .03, .06, -.16, -.28], [.14, -.18, .035, -.085, 0, .26, .95], [.25, -.16, -.015, -.05, .1, .2, .72], [.45, 0, 0, 0, 0, 0, 0]], [[0, 0, 0, 0, 0, 0, 0], [.05, -.05, -.02, .02, .1, .1, .38], [.14, -.06, .065, -.15, -.55, 0, -.78], [.25, -.01, .0, -.08, -.25, 0, -.55], [.45, 0, 0, 0, 0, 0, 0]]];
 const swingAt = (K, t, i) => { for (let n = 1; n < K.length; n++) if (t < K[n][0]) { const a = K[n - 1], b = K[n]; return a[i] + (b[i] - a[i]) * soft((t - a[0]) / (b[0] - a[0])); } return 0; };
 // Truco con el cuchillo: cuánto dura y cada cuántos segundos
-const TRICK = 1.7, EVERY = 10; vmScene.add(vm.root);
+const TRICK = 1.7, EVERY = 6; vmScene.add(vm.root);
 const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(.05, 0), new THREE.MeshBasicMaterial({ color: 0xffd98a })); flash.visible = false;
 const flashLight = new THREE.PointLight(0xffc070, 0, 9, 1.5); scene.add(flashLight);
 const vmMat = twin(gunMat);
@@ -1656,7 +1656,7 @@ function view(dt) {
   vm.root.position.set(x + (Math.cos(t / 2) * .012 * bob + vm.lag.x) * still, y + (vm.lag.y + vm.dip + air - (.5 - .5 * Math.cos(t)) * .014 * bob) * still - lift * .28 - rl * .05, (H ? w.hold[2] * (1 - a) - (H.eye + hz) * a : w.hold[2] - a * .1) + vm.kick * (w.scope ? .1 : H ? .045 - a * (H.fov ? .0425 : .037) : .045));
   if (H) { const o = g.userData.optics.acog, on = H === SIGHTS.acog && a > .55; o.lens.visible = o.dot.visible = on; o.glass.visible = !on; }
   vm.root.rotation.set(vm.kick * (w.scope ? .12 : H ? .035 - a * .025 : .035) + rl * .45 - lift * .7 + vm.dip * 1.2 * still, .04 * (1 - a) + vm.lag.x * .5 * still, rl * -.5 - vm.tilt * .035 * (1 - a * .9));
-  if (w.knife) { // tajos que se alternan; al sacarlo, la mariposa se abre girando y el karambit da una vuelta. Cada diez segundos, un truco
+  if (w.knife) { // tajos que se alternan; al sacarlo, la mariposa se abre girando y el karambit da una vuelta. Cada seis segundos, un truco
     const u = g.userData, R = vm.root, P = vm.pose, K = SWINGS[vm.dir > 0 ? 0 : 1], kar = me.weapon === 'karambit'; vm.cut += dt; vm.draw += dt; vm.idle += dt;
     if (vm.idle >= EVERY && vm.cut > .5 && vm.trick < 0) { vm.trick = 0; vm.idle = 0; vm.flair ^= 1; sound('flick'); } else if (vm.trick >= 0 && (vm.trick += dt) >= TRICK) vm.trick = -1;
     const q = vm.trick < 0 ? 0 : vm.trick / TRICK, e = soft(q / .17) * soft((1 - q) / .2), m = soft((q - .13) / .72), T = Math.PI * 2, roll = Math.sin(m * T) * e;
